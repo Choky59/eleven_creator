@@ -90,6 +90,10 @@ How the film gets made, so you plan for it:
 - Video models do simple motion well: one clear action and one camera move per shot. Split complex action into
   more shots. Never ask for text, signs with words, logos or subtitles in the picture.
 - Characters, places and props that appear more than once get a card, so they look the same in every shot.
+- Continuity inside a scene: shots of one scene happen in the same place, light and time, one after the other.
+  A character who is in the scene stays in it until the action shows them leave. In every shot, `cast` lists
+  everyone visible plus the place card, and image_prompt says where each of them is (e.g. "Lu stands at the podium
+  on the left, El Choki in the middle of the stage"). Never let a character vanish between two shots.
 - Dialogue is short (a line is under 15 words) and spoken in the film's language. Most shots have no dialogue.
 - The sum of the shot durations must be close to the requested length. Aim for about one shot every 4-5 seconds.
 - Give the film a clear beginning, middle and end, even when it is 15 seconds long.

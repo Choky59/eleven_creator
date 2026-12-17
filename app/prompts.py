@@ -58,11 +58,42 @@ def style_refs(p: Project, n: int = 2) -> list[dict]:
     return [eleven.ref_inline(os.path.join(p.dir, r["file"])) for r in p.data["idea"].get("style_refs", [])[:n]]
 
 
+def continuity_take(p: Project, shot: dict) -> dict | None:
+    """The frame this shot continues from: the previous shot of the same scene (its approved frame, else its newest
+    ready one). None for the first shot of a scene, or when the shot is marked as a fresh angle (follows = False)."""
+    if shot.get("follows") is False:
+        return None
+    try:
+        shots = p.scene_of(shot["id"])["shots"]
+    except StopIteration:
+        return None
+    i = next((k for k, s in enumerate(shots) if s["id"] == shot["id"]), 0)
+    if i == 0:
+        return None
+    prev = shots[i - 1]
+    t = p.data["takes"].get(prev.get("frame"))
+    if t and t.get("file"):
+        return t
+    ready = [x for x in p.takes_for("shot", prev["id"], "image") if x.get("status") == "ready" and x.get("file")
+             and x.get("verdict") != "rejected"]
+    return ready[-1] if ready else None
+
+
 def shot_image(p: Project, shot: dict, prompt: str | None = None) -> tuple[str, list[dict]]:
     text = (prompt or shot["image_prompt"]).strip().rstrip(".")
     parts = [f"{SIZE_WORDS.get(shot['size'], shot['size'])}. {text}."]
     refs: list[dict] = []
     names = []
+    prev = continuity_take(p, shot)
+    if prev:
+        r = take_ref(p, prev)
+        if r:
+            refs.append(r)
+            parts.append("This shot continues the scene of the first reference image, a moment later: the same "
+                         "place, set, props, lighting and time of day, and the same characters in the same clothes. "
+                         "Anyone who was there is still there unless this description says they left; a close-up "
+                         "may leave them out of frame. Change only the camera angle and what this description "
+                         "says happens.")
     for cid in shot.get("cast", []):
         card = next((c for c in p.data["cast"] if c["id"] == cid), None)
         if not card:

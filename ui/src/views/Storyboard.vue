@@ -1,7 +1,7 @@
 <script setup>
 // Step 4: still frames for every shot. Cheap drafts, keep one, or ask Claude to fix a take.
 import { computed, ref } from 'vue'
-import { act, defaultImageModel, okToSpend, priceOf, shotsOf, store, visibleTakes } from '../api'
+import { act, runJob, defaultImageModel, okToSpend, priceOf, shotsOf, store, visibleTakes } from '../api'
 import Optimize from '../components/Optimize.vue'
 import { num, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
@@ -10,6 +10,12 @@ import TakeCard from '../components/TakeCard.vue'
 import Lightbox from '../components/Lightbox.vue'
 
 const p = computed(() => store.project)
+// Continuity: a shot that is not the first of its scene uses the previous shot's frame as a reference.
+function prevOf(sc, i) { return i > 0 ? sc.shots[i - 1] : null }
+function prevPic(prev) {
+  if (prev.frame) return 'approved'
+  return visibleTakes('shot', prev.id).some((x) => x.kind === 'image' && x.status === 'ready' && x.verdict !== 'rejected') ? 'ready' : null
+}
 const cat = computed(() => store.init.catalog)
 const draftModel = ref(defaultImageModel('draft'))
 const bestModel = defaultImageModel('final') === 'chatgpt-image' ? 'chatgpt-image' : Object.keys(cat.value.image).find((k) => cat.value.image[k].stage === 'final' && cat.value.image[k].provider !== 'chatgpt')
@@ -27,7 +33,7 @@ const tiles = computed(() => [
   { value: allImages.value.length, label: t('sb.takes') },
   { value: num(allImages.value.reduce((a, x) => a + (x.cost || 0), 0)), label: t('sb.spent'), tone: 'accent' },
 ])
-function all() { if (okToSpend(one.value != null ? one.value * missing.value.length : null, t)) act('generate_storyboard', draftModel.value) }
+function all() { if (okToSpend(one.value != null ? one.value * missing.value.length : null, t)) runJob('generate_storyboard', draftModel.value) }
 function draft(s) { if (okToSpend(one.value != null ? one.value * 2 : null, t)) act('generate_frames', s.id, 2, draftModel.value) }
 function hq(s) { if (okToSpend(best.value, t)) act('generate_frames', s.id, 1, bestModel) }
 const number = (s) => shots.value.indexOf(s) + 1
@@ -46,10 +52,16 @@ const number = (s) => shots.value.indexOf(s) + 1
 
     <div v-for="(sc, si) in p.script.scenes" :key="sc.id" class="scene">
       <h3><span class="pill accent">{{ t('sc.scene', { n: si + 1 }) }}</span> {{ sc.title }}</h3>
-      <div v-for="s in sc.shots" :key="s.id" class="card shot" :class="{ done: s.frame }">
+      <div v-for="(s, i) in sc.shots" :key="s.id" class="card shot" :class="{ done: s.frame }">
         <div class="info">
           <div class="row nowrap"><b class="num">{{ number(s) }}</b><span class="pill">{{ s.size }}</span><span class="small muted">{{ s.duration }} s</span></div>
           <p>{{ s.action }}</p>
+          <template v-if="prevOf(sc, i)">
+            <label class="follow small"><input type="checkbox" :checked="s.follows !== false" @change="act('update_shot', s.id, { follows: $event.target.checked })" />
+              🔗 {{ t('sb.follows', { n: number(prevOf(sc, i)) }) }}</label>
+            <span v-if="s.follows !== false" class="small" :class="prevPic(prevOf(sc, i)) ? 'muted' : 'warn'">
+              {{ prevPic(prevOf(sc, i)) === 'approved' ? t('sb.follows.ok') : prevPic(prevOf(sc, i)) ? t('sb.follows.ready') : t('sb.follows.none', { n: number(prevOf(sc, i)) }) }}</span>
+          </template>
           <button class="link" @click="editing[s.id] = !editing[s.id]">✎ {{ t('sb.edit') }}</button>
           <textarea v-if="editing[s.id]" rows="5" :value="s.image_prompt" @change="act('update_shot', s.id, { image_prompt: $event.target.value })"></textarea>
           <Optimize v-if="editing[s.id]" kind="image" :text="s.image_prompt" ref-type="shot" :ref-id="s.id" @apply="(v) => act('update_shot', s.id, { image_prompt: v })" />
@@ -86,4 +98,5 @@ const number = (s) => shots.value.indexOf(s) + 1
 .takes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-content: start; }
 .none { border: 1px dashed var(--line); border-radius: 10px; display: grid; place-items: center; min-height: 120px; }
 label { display: flex; align-items: center; gap: 6px; }
+.follow { cursor: pointer; }
 </style>

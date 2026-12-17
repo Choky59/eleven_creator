@@ -6,6 +6,8 @@ from __future__ import annotations
 import functools
 import json
 import os
+import time
+import threading
 import shutil
 import subprocess
 import webbrowser
@@ -446,7 +448,7 @@ class Api:
         return self._view()
 
     SHOT_KEYS = {"duration", "size", "camera", "action", "cast", "image_prompt", "motion_prompt", "dialogue", "sfx",
-                 "continue_prev", "video_model", "audio"}
+                 "continue_prev", "follows", "video_model", "audio"}
     SCENE_KEYS = {"title", "summary", "ambience", "music"}
 
     @safe
@@ -642,21 +644,42 @@ class Api:
 
     @safe
     def generate_storyboard(self, model: str | None = None, only_missing: bool = True) -> dict:
-        """One draft frame for every shot that has none yet."""
+        """One draft frame for every shot that has none yet. Inside a scene the shots go one after the other, so
+        each one can use the frame of the shot before it for continuity; the scenes run side by side."""
         p = self._p()
         model = self._image_model(model, "draft")
         self._need_for(model)
-        n = 0
-        for shot in p.shots():
+        stage = models.IMAGE_MODELS[model]["stage"]
+
+        def missing(shot):
             has = [t for t in p.takes_for("shot", shot["id"], "image") if t["status"] != "failed"]
-            if only_missing and has:
-                continue
-            if shot.get("image_prompt"):
-                self.generate_frames(shot["id"], 1, model)
-                n += 1
-        if not n:
+            return shot.get("image_prompt") and not (only_missing and has)
+        chains = [[sh for sh in sc["shots"] if missing(sh)] for sc in (p.data.get("script") or {}).get("scenes", [])]
+        chains = [c for c in chains if c]
+        total = sum(len(c) for c in chains)
+        if not total:
             return {"error": "Every shot already has a frame."}
-        return self._view()
+
+        def job(j: Jobs):
+            done = [0]
+            lock = threading.Lock()
+
+            def run(chain):
+                for shot in chain:
+                    text, refs = prompts.shot_image(p, shot)
+                    take = self._image_take(p, {"type": "shot", "id": shot["id"]}, text, refs, model, stage, "frame")
+                    while p.data["takes"].get(take["id"], {}).get("status") not in ("ready", "failed", None):
+                        time.sleep(1)
+                    with lock:
+                        done[0] += 1
+                        j.progress(done[0] / total, f"{done[0]} of {total} frames")
+            threads = [threading.Thread(target=run, args=(c,), daemon=True) for c in chains]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            j.progress(1.0, f"{total} frames made")
+        return self._jobs.start("Storyboard", job)
 
     @safe
     def generate_sheet(self, cid: str, count: int = 2, model: str | None = None) -> dict:

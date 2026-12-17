@@ -246,3 +246,20 @@ def test_no_dialogue(a, monkeypatch):
     monkeypatch.setattr(claude, "ask", spy)
     run_job(a, "write_script", "en")
     assert "Dialogue: NONE" in seen["text"] and lines() == 0
+
+
+def test_continuity_with_the_previous_shot(a, fake):
+    """The second shot of a scene gets the first shot's frame as its first reference, unless it is a new angle;
+    the whole-storyboard batch makes them in order so the reference exists."""
+    from app import prompts
+    run_job(a, "write_script", "en")
+    s1, s2 = a._project.shots()[:2]
+    assert prompts.continuity_take(a._project, s1) is None
+    assert prompts.continuity_take(a._project, s2) is None  # no frame for shot 1 yet
+    run_job(a, "generate_storyboard")
+    f1 = [t for t in a._project.takes_for("shot", s1["id"], "image") if t["status"] == "ready"]
+    assert f1
+    body2 = next(f["body"] for f in fake.flows.values() if "continues the scene" in f["body"]["prompt"])
+    assert body2["images"][0] == {"type": "generation", "generation_id": f1[0]["gen_id"]}
+    a.update_shot(s2["id"], {"follows": False})
+    assert prompts.continuity_take(a._project, a._project.shot(s2["id"])) is None

@@ -52,7 +52,7 @@ export const en = {
   'sb.title': 'Storyboard', 'sb.sub': 'A still picture for every shot. Make cheap drafts, keep the best one, or tell Claude what is wrong and it rewrites the prompt.',
   'sb.all': 'Draft a frame for every shot without one', 'sb.alldone': 'Every shot has a picture', 'sb.draft2': 'Draft ×2', 'sb.best': 'Best quality',
   'sb.noprompt': 'This shot has no picture description. Write one in Script.', 'sb.approved': 'Shots with a chosen frame',
-  'sb.takes': 'Pictures made', 'sb.spent': 'Credits spent', 'sb.edit': 'Edit the prompt', 'sb.model': 'Picture model',
+  'sb.takes': 'Pictures made', 'sb.spent': 'Credits spent', 'sb.edit': 'Edit the prompt', 'sb.follows': 'Continues shot {n}', 'sb.follows.ok': 'Uses the approved frame of the shot before, so the place and the characters stay the same.', 'sb.follows.ready': 'Uses the newest frame of the shot before (approve one to choose it).', 'sb.follows.none': 'Make a frame for shot {n} first, so this one can continue from it.', 'sb.model': 'Picture model',
   'sb.tip': 'Tip: keep one frame per shot. The video in the next step starts exactly from it.',
   // animate
   'an.title': 'Animate', 'an.sub': 'Each chosen frame becomes a video. Make a fast draft first; only drafts you keep get the expensive final version.',
@@ -140,7 +140,7 @@ export const es = {
   'sb.title': 'Storyboard', 'sb.sub': 'Una imagen fija por toma. Haz borradores baratos, quédate con la mejor, o dile a Claude qué está mal y reescribe el prompt.',
   'sb.all': 'Hacer un borrador para cada toma sin imagen', 'sb.alldone': 'Todas las tomas tienen imagen', 'sb.draft2': 'Borrador ×2', 'sb.best': 'Mejor calidad',
   'sb.noprompt': 'Esta toma no tiene descripción de imagen. Escríbela en Guion.', 'sb.approved': 'Tomas con imagen elegida',
-  'sb.takes': 'Imágenes hechas', 'sb.spent': 'Créditos gastados', 'sb.edit': 'Editar el prompt', 'sb.model': 'Modelo de imagen',
+  'sb.takes': 'Imágenes hechas', 'sb.spent': 'Créditos gastados', 'sb.edit': 'Editar el prompt', 'sb.follows': 'Sigue la toma {n}', 'sb.follows.ok': 'Usa la imagen aprobada de la toma anterior, así el lugar y los personajes se mantienen.', 'sb.follows.ready': 'Usa la imagen más nueva de la toma anterior (aprueba una para elegirla).', 'sb.follows.none': 'Haz primero una imagen de la toma {n}, para que esta siga a partir de ella.', 'sb.model': 'Modelo de imagen',
   'sb.tip': 'Consejo: elige una imagen por toma. El video del siguiente paso empieza exactamente desde ella.',
   'an.title': 'Animar', 'an.sub': 'Cada imagen elegida se vuelve video. Primero un borrador rápido; solo los borradores que conserves pasan a la versión final (la cara).',
   'an.drafts': 'Borrador de cada toma con imagen', 'an.finals': 'Versión final de cada borrador elegido',
