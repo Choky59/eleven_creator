@@ -1,7 +1,7 @@
 <script setup>
 // Step 5: each chosen frame becomes a video. Cheap draft first; a kept draft gets the final render.
 import { computed, ref } from 'vue'
-import { act, mediaUrl, okToSpend, priceOf, shotsOf, store, sumPrices, visibleTakes } from '../api'
+import { shotStart, act, mediaUrl, okToSpend, priceOf, shotsOf, store, sumPrices, visibleTakes } from '../api'
 import { num, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import Tiles from '../components/Tiles.vue'
@@ -16,8 +16,9 @@ const finalModel = ref(ids('final')[0])
 const box = ref(null)
 const shots = computed(() => shotsOf())
 const vids = (s) => visibleTakes('shot', s.id, 'video')
-const frameOf = (s) => p.value.takes[s.frame]
-const needDraft = computed(() => shots.value.filter((s) => s.frame && !vids(s).some((x) => x.status !== 'failed')))
+const frameOf = (s) => p.value.takes[shotStart(s)]
+const endOf = (s) => p.value.takes[s.end_frame]
+const needDraft = computed(() => shots.value.filter((s) => shotStart(s) && !vids(s).some((x) => x.status !== 'failed')))
 const needFinal = computed(() => shots.value.filter((s) => {
   const v = p.value.takes[s.video]
   return v && v.stage === 'draft' && !vids(s).some((x) => x.stage === 'final' && x.status !== 'failed')
@@ -55,14 +56,17 @@ const number = (s) => shots.value.indexOf(s) + 1
     <div v-for="s in shots" :key="s.id" class="card shot" :class="{ done: s.video }">
       <div class="info">
         <div class="row nowrap"><b class="num">{{ number(s) }}</b><span class="pill">{{ s.camera }}</span><span class="small muted">{{ s.duration }} s</span></div>
-        <div class="frame" :style="{ aspectRatio: p.idea.aspect.replace(':', ' / ') }">
-          <img v-if="frameOf(s)" :src="mediaUrl(frameOf(s).file)" />
-          <span v-else class="small muted">{{ t('an.nofr') }}</span>
+        <div class="keys">
+          <div class="frame" :style="{ aspectRatio: p.idea.aspect.replace(':', ' / ') }">
+            <img v-if="frameOf(s)" :src="mediaUrl(frameOf(s).file)" />
+            <span v-else class="small muted">{{ t('an.nofr') }}</span>
+          </div>
+          <template v-if="endOf(s)"><b class="to">→</b>
+            <div class="frame" :style="{ aspectRatio: p.idea.aspect.replace(':', ' / ') }"><img :src="mediaUrl(endOf(s).file)" /></div></template>
         </div>
         <p class="small">{{ s.motion_prompt || s.action }}</p>
-        <label class="check"><input type="checkbox" :checked="s.continue_prev" :disabled="number(s) === 1" @change="act('update_shot', s.id, { continue_prev: $event.target.checked })" /> {{ t('an.cont') }}</label>
         <label class="check"><input type="checkbox" :checked="s.audio" @change="act('update_shot', s.id, { audio: $event.target.checked })" /> {{ t('an.audio') }}</label>
-        <button class="btn primary" :disabled="!s.frame && !s.continue_prev" @click="one(s)">▶ {{ t('an.draft') }}</button>
+        <button class="btn primary" :disabled="!shotStart(s)" @click="one(s)">▶ {{ t('an.draft') }}</button>
         <span class="small muted">{{ est(priceOf('video', { model: draftModel, duration: s.duration })) }}</span>
       </div>
       <div class="takes">
@@ -86,6 +90,9 @@ const number = (s) => shots.value.indexOf(s) + 1
 .info { display: flex; flex-direction: column; gap: 6px; }
 .info p { margin: 0; }
 .num { font-size: 18px; color: var(--accent); }
+.keys { display: flex; align-items: center; gap: 4px; }
+.keys .frame { flex: 1; }
+.to { color: var(--accent); }
 .frame { background: #000; border-radius: 6px; overflow: hidden; display: grid; place-items: center; }
 .frame img { width: 100%; height: 100%; object-fit: cover; }
 .check { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }

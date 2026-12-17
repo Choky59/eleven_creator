@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import time
 
-from . import gpu
+from . import gpu, prompts
 from .project import Project
 from .qc import tools
 
@@ -46,7 +46,8 @@ def timeline(p: Project) -> dict:
         for sh in sc["shots"]:
             dur = float(sh["duration"])
             vt = _pick(p, sh.get("video"), "shot", sh["id"], "video")
-            ft = _pick(p, sh.get("frame"), "shot", sh["id"], "frame")
+            ft = (prompts.keyframe(p, sh, "start", unapproved=True) if prompts.cut_of(sh) == "continuous"
+                  else _pick(p, sh.get("frame"), "shot", sh["id"], "frame"))
             if vt:
                 src = {"kind": "video", "take": vt["id"], "file": vt["file"], "stage": vt["stage"]}
             elif ft:

@@ -448,7 +448,8 @@ class Api:
         return self._view()
 
     SHOT_KEYS = {"duration", "size", "camera", "action", "cast", "image_prompt", "motion_prompt", "dialogue", "sfx",
-                 "continue_prev", "follows", "video_model", "audio"}
+                 "continue_prev", "follows", "cut", "end_prompt", "video_model",
+                 "audio"}
     SCENE_KEYS = {"title", "summary", "ambience", "music"}
 
     @safe
@@ -612,17 +613,33 @@ class Api:
         if not st.get("ok"):
             raise RuntimeError(st.get("error") or "Connect ElevenLabs first (Setup, on the Films screen).")
 
+    def _num(self, p: Project, shot: dict) -> int:
+        return next(k for k, s in enumerate(p.shots()) if s["id"] == shot["id"]) + 1
+
     def _frame(self, p: Project, shot: dict, prompt: str | None = None, unapproved: bool = False):
-        """(prompt, refs, from-take) for one storyboard frame. A shot continues from the picture approved for the
-        shot before it, so that picture must be chosen first."""
-        prev = prompts.continuity_take(p, shot, unapproved)
-        before = prompts.prev_shot(p, shot)
-        if before and not prev:
-            n = next(k for k, s in enumerate(p.shots()) if s["id"] == before["id"]) + 1
-            raise RuntimeError(f"Approve a picture for shot {n} first: this shot continues from it, so the places "
-                               f"and characters stay the same. (Or untick “Continues shot {n}”.)")
-        text, refs = prompts.shot_image(p, shot, prompt, prev)
-        return text, refs, (prev or {}).get("id")
+        """(prompt, refs, from-take) for a shot's START picture. It is made from where the shot before ends (its
+        end picture, else its start), so that picture must be chosen first. A continuous shot has no start of its
+        own: it starts on the end picture of the shot before."""
+        if prompts.cut_of(shot) == "continuous":
+            prev = prompts.prev_shot(p, shot)
+            n = self._num(p, prev) if prev else 0
+            raise RuntimeError(f"This shot is continuous: it starts on the end picture of shot {n}. Make or approve "
+                               f"that one (or choose another kind of cut).")
+        src, cut, needed = prompts.continuity_source(p, shot, unapproved)
+        if needed:
+            n = self._num(p, prompts.prev_shot(p, shot))
+            raise RuntimeError(f"Approve a picture for shot {n} first (its end picture, or its start): this shot "
+                               f"cuts from it, so the characters and the place stay the same.")
+        text, refs = prompts.shot_image(p, shot, prompt, src, cut)
+        return text, refs, (src or {}).get("id")
+
+    def _end(self, p: Project, shot: dict, unapproved: bool = False):
+        """(prompt, refs, from-take) for a shot's END picture, made from its start picture."""
+        start = prompts.keyframe(p, shot, "start", unapproved)
+        if not start:
+            raise RuntimeError("Approve the start picture of this shot first: the end picture grows from it.")
+        text, refs = prompts.shot_end_image(p, shot, start)
+        return text, refs, start["id"]
 
     def _image_take(self, p: Project, target: dict, prompt: str, refs: list[dict], model: str, stage: str,
                     label: str, aspect: str | None = None, seed: int | None = None, from_take: str | None = None) -> dict:
@@ -660,36 +677,60 @@ class Api:
         return self._view()
 
     @safe
+    def generate_end(self, shid: str, count: int = 2, model: str | None = None) -> dict:
+        """Storyboard: `count` end pictures for one shot (where the action and the camera move end)."""
+        p = self._p()
+        model = self._image_model(model, "draft")
+        self._need_for(model)
+        shot = p.shot(shid)
+        try:
+            text, refs, src = self._end(p, shot)
+        except RuntimeError as e:
+            return {"error": str(e)}
+        stage = models.IMAGE_MODELS[model]["stage"]
+        for _ in range(max(1, min(4, int(count)))):
+            self._image_take(p, {"type": "shot", "id": shid}, text, refs, model, stage, "end", from_take=src)
+        return self._view()
+
+    @safe
     def generate_storyboard(self, model: str | None = None, only_missing: bool = True) -> dict:
-        """One draft frame for every shot that has none yet, in film order: each shot continues from the picture of
-        the shot before (the approved one, else the one just made), so the whole film stays consistent."""
+        """Every missing keyframe, in film order: each shot's start picture (cut from where the shot before ends),
+        then its end picture when the camera or the action moves. Each picture waits for the one it grows from;
+        nobody has chosen yet, so the newest one stands in until you approve."""
         p = self._p()
         model = self._image_model(model, "draft")
         self._need_for(model)
         stage = models.IMAGE_MODELS[model]["stage"]
 
-        def missing(shot):
-            has = [t for t in p.takes_for("shot", shot["id"], "image") if t["status"] != "failed"]
-            return shot.get("image_prompt") and not (only_missing and has)
-        todo = [sh["id"] for sh in p.shots() if missing(sh)]
+        def has(shot, label):
+            return any((t.get("label") or "frame") == label and t["status"] != "failed"
+                       for t in p.takes_for("shot", shot["id"], "image"))
+        todo = []
+        for sh in p.shots():
+            if not sh.get("image_prompt"):
+                continue
+            if prompts.cut_of(sh) != "continuous" and not (only_missing and has(sh, "frame")):
+                todo.append((sh["id"], "start"))
+            if prompts.wants_end(sh) and not (only_missing and has(sh, "end")):
+                todo.append((sh["id"], "end"))
         if not todo:
-            return {"error": "Every shot already has a frame."}
+            return {"error": "Every shot already has its pictures."}
 
         def job(j: Jobs):
-            for k, shid in enumerate(todo):
+            for k, (shid, which) in enumerate(todo):
                 shot = p.shot(shid)
-                n = next(i for i, s in enumerate(p.shots()) if s["id"] == shid) + 1
-                j.progress(k / len(todo), f"Shot {n} ({k + 1} of {len(todo)})")
+                n = self._num(p, shot)
+                j.progress(k / len(todo), f"Shot {n} {which} ({k + 1} of {len(todo)})")
                 try:
-                    text, refs, src = self._frame(p, shot, unapproved=True)
-                except RuntimeError:
-                    j.log(f"Stopped at shot {n}: the shot before has no picture to continue from.")
+                    text, refs, src = (self._frame if which == "start" else self._end)(p, shot, unapproved=True)
+                except RuntimeError as e:
+                    j.log(f"Stopped at shot {n}: {e}")
                     break
-                take = self._image_take(p, {"type": "shot", "id": shid}, text, refs, model, stage, "frame",
-                                        from_take=src)
+                take = self._image_take(p, {"type": "shot", "id": shid}, text, refs, model, stage,
+                                        "frame" if which == "start" else "end", from_take=src)
                 while p.data["takes"].get(take["id"], {}).get("status") not in ("ready", "failed", None):
                     time.sleep(1)
-            j.progress(1.0, "Storyboard done: check each shot and approve the picture you want")
+            j.progress(1.0, "Storyboard done: approve the start and end picture you want for each shot")
         return self._jobs.start("Storyboard", job)
 
     @safe
@@ -720,7 +761,7 @@ class Api:
         text = t["prompt"]
         if tgt["type"] == "shot":
             try:
-                text, refs, src = self._frame(p, p.shot(tgt["id"]))
+                text, refs, src = (self._end if t.get("label") == "end" else self._frame)(p, p.shot(tgt["id"]))
             except RuntimeError as e:
                 return {"error": str(e)}
         else:
@@ -741,14 +782,17 @@ class Api:
         def job(j: Jobs):
             j.progress(0.1, "Claude is looking at the picture…")
             fixed, usage = planner.fix_prompt(p, t, complaint, lang)
+            end = t.get("label") == "end"
+            key = "end_prompt" if end else "image_prompt"  # an end picture fixes how the shot ends
             with p.lock:
                 shot = p.shot(t["target"]["id"])
-                shot.setdefault("prompt_history", []).append(shot["image_prompt"])
-                shot["image_prompt"] = fixed.image_prompt
+                shot.setdefault("prompt_history", []).append(shot.get(key) or "")
+                shot[key] = fixed.image_prompt
                 self._add_usage(p, usage)
                 p.save()
-            text, refs, src = self._frame(p, shot)
-            self._image_take(p, t["target"], text, refs, t["model"], t["stage"], "frame", from_take=src)
+            text, refs, src = (self._end if end else self._frame)(p, shot)
+            self._image_take(p, t["target"], text, refs, t["model"], t["stage"], "end" if end else "frame",
+                             from_take=src)
             j.progress(1.0, fixed.problem)
 
         return self._jobs.start("Fix take", job)
@@ -766,7 +810,7 @@ class Api:
             tgt = t["target"]
             slot = None
             if tgt["type"] == "shot" and t["kind"] == "image":
-                slot = (p.shot(tgt["id"]), "frame")
+                slot = (p.shot(tgt["id"]), "end_frame" if t.get("label") == "end" else "frame")
             elif tgt["type"] == "shot" and t["kind"] == "video":
                 slot = (p.shot(tgt["id"]), "video")
             elif tgt["type"] == "cast" and t["kind"] == "image":
@@ -866,14 +910,14 @@ class Api:
         return shots[i - 1] if i > 0 else None
 
     def _start_frame(self, p: Project, shot: dict) -> tuple[dict | None, str]:
-        if shot.get("continue_prev"):
+        if prompts.cut_of(shot) == "continuous":
             prev = self._prev_shot(p, shot["id"])
             vt = p.data["takes"].get(prev.get("video")) if prev else None
             if vt and vt.get("file"):
                 jpg = prompts.last_frame(os.path.join(p.dir, vt["file"]),
                                          p.path("frames", f"{shot['id']}_from_{vt['id']}.jpg"))
                 return eleven.ref_inline(jpg), "the last frame of the previous shot"
-        ft = p.data["takes"].get(shot.get("frame"))
+        ft = prompts.keyframe(p, shot, "start")
         if ft:
             return prompts.take_ref(p, ft), "the approved frame"
         return None, ""
@@ -903,7 +947,8 @@ class Api:
                                   stage=stage, seed=body.get("seed"), label="video",
                                   settings_={"resolution": body["resolution"], "duration": body["duration_secs"],
                                              "start": how, "from": from_take}, notes=notes)
-        body["seed"] = take["seed"]
+        if "seed" in body:  # some models refuse a seed
+            body["seed"] = take["seed"]
         self._gen.submit(p, take, lambda dest: {"gen_id": eleven.flow_create("video", body)})
         return self._view()
 
@@ -916,7 +961,7 @@ class Api:
         for shot in p.shots():
             vids = [t for t in p.takes_for("shot", shot["id"], "video") if t["status"] != "failed" and not t.get("hidden")]
             if stage == "draft":
-                if shot.get("frame") and not vids:
+                if prompts.keyframe(p, shot, "start") and not vids:
                     r = self.generate_video(shot["id"], "draft", model)
                     n += 0 if r.get("error") else 1
             else:

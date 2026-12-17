@@ -38,6 +38,23 @@ VIDEO_MODELS = {
 
 LIPSYNC_MODELS = {"creatify-aurora-2": {"label": "Talking close-up", "about": "A still plus a line of dialogue."}}
 
+# How a shot joins the one before it (the editor's cut). The picture of the shot before is used as a reference for
+# all but "fresh"; only "continuous" reuses it as this shot's first frame.
+CUTS = {
+    "cut": {"en": "Cut", "es": "Corte", "icon": "✂", "about_en": "New angle, same moment",
+            "about_es": "Otro ángulo, mismo momento"},
+    "continuous": {"en": "Continuous", "es": "Continuo", "icon": "⟶", "about_en": "Starts where the last one ends",
+                   "about_es": "Empieza donde acaba la anterior"},
+    "match": {"en": "Match cut", "es": "Corte por forma", "icon": "◐", "about_en": "Same shape, new place or time",
+              "about_es": "Misma forma, otro lugar o tiempo"},
+    "smash": {"en": "Smash cut", "es": "Corte brusco", "icon": "⚡", "about_en": "Sudden, bold jump",
+              "about_es": "Salto repentino y fuerte"},
+    "whip": {"en": "Whip pan", "es": "Barrido", "icon": "↯", "about_en": "Fast blur into the next view",
+             "about_es": "Barrido rápido con desenfoque"},
+    "fresh": {"en": "Fresh start", "es": "Desde cero", "icon": "✦", "about_en": "Ignores the shot before",
+              "about_es": "No usa la toma anterior"},
+}
+
 NEGATIVE = ("text, subtitles, captions, logos, watermark, film borders, letterbox bars, split screen, collage, "
             "deformed hands, extra fingers, distorted faces, face changing identity, morphing objects, a character "
             "turning into a different person, change of art style, illustration turning photorealistic, people "
@@ -257,7 +274,7 @@ def sublook(look: str, sub: str | None) -> dict | None:
 
 def catalog() -> dict:
     return {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "lipsync": LIPSYNC_MODELS, "templates": TEMPLATES,
-            "looks": LOOKS, "sublooks": SUBLOOKS, "aspects": ASPECTS, "languages": LANGUAGES}
+            "looks": LOOKS, "sublooks": SUBLOOKS, "cuts": CUTS, "aspects": ASPECTS, "languages": LANGUAGES}
 
 
 def default_model(kind: str, stage: str) -> str:

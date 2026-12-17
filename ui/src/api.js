@@ -153,3 +153,11 @@ export const visibleTakes = (type, id, kind = null) => takesFor(type, id, kind).
 
 // False when the film is set to "No dialogue" in Idea & look (nobody speaks, no voices to choose).
 export const talks = () => store.project?.idea?.dialogue !== false
+
+// The take id of a shot's start picture: a continuous shot starts on the end picture of the shot before.
+export function shotStart(s) {
+  const continuous = s.cut === 'continuous' || (!s.cut && s.continue_prev)
+  if (!continuous) return s.frame
+  const all = shotsOf(); const i = all.findIndex((x) => x.id === s.id)
+  return i > 0 ? all[i - 1].end_frame : null
+}

@@ -27,12 +27,13 @@ SCRIPT = planner.Script(
                           music="low strings", shots=[
                               planner.Shot(duration=5, size="wide", camera="slow push in", action="La isla.",
                                            cast=["Lighthouse"], image_prompt="A lighthouse at night in a storm",
-                                           motion_prompt="Waves crash", dialogue=[], sfx="thunder"),
+                                           motion_prompt="Waves crash", dialogue=[], sfx="thunder",
+                                           end_prompt="The lighthouse fills the frame", cut="cut"),
                               planner.Shot(duration=4, size="close-up", camera="static", action="Tomás lee.",
                                            cast=["Tomás", "nobody"], image_prompt="Tomás reads a wet note",
                                            motion_prompt="He looks up",
                                            dialogue=[planner.Line(character="Tomás", text="[whispers] Soy yo.")],
-                                           sfx="")])])
+                                           sfx="", end_prompt="", cut="cut")])])
 
 
 @pytest.fixture
@@ -79,7 +80,7 @@ def test_whole_flow(a, fake, monkeypatch):
     a.set_verdict(sheet["id"], "approved")
     assert a._project.card(tomas["id"])["sheet"] == sheet["id"]
 
-    a.update_shot(shots[1]["id"], {"follows": False})  # continuity is tested on its own below
+    a.update_shot(shots[1]["id"], {"cut": "fresh"})  # continuity is tested on its own below
     a.generate_frames(shots[1]["id"], 2)
     body = last_body(fake, 3)
     assert body["images"] == [{"type": "generation", "generation_id": sheet["gen_id"]}]
@@ -160,7 +161,7 @@ def test_pictures_with_chatgpt(a, fake, monkeypatch):
     assert sheet["model"] == "chatgpt-image" and sheet["cost"] == 0 and not fake.flows
     a.set_verdict(sheet["id"], "approved")
     shot = a._project.shots()[1]
-    a.update_shot(shot["id"], {"follows": False})
+    a.update_shot(shot["id"], {"cut": "fresh"})
     a.generate_frames(shot["id"], 1)
     frame = a._project.takes_for("shot", shot["id"], "image")[0]
     wait(lambda: frame["status"] == "ready")
@@ -250,20 +251,28 @@ def test_no_dialogue(a, monkeypatch):
     assert "Dialogue: NONE" in seen["text"] and lines() == 0
 
 
-def test_continuity_with_the_previous_shot(a, fake):
-    """Every shot continues from the picture approved for the shot before: drafting waits for that approval, the
-    approved picture goes first in the references, and the whole-storyboard run chains the shots in order."""
+def test_keyframes_and_cuts(a, fake):
+    """Each shot cuts from where the shot before ENDS: shot 2's start waits for a picture of shot 1, uses shot 1's
+    end picture as its first reference, and a continuous shot starts on that end picture without a start of its
+    own. End pictures grow from the shot's own start. The storyboard run chains it all in film order."""
     from app import prompts
     run_job(a, "write_script", "en")
     s1, s2 = a._project.shots()[:2]
     assert "Approve a picture for shot 1" in a.generate_frames(s2["id"], 1)["error"]
+    assert "Approve the start picture" in a.generate_end(s1["id"], 1)["error"]
     run_job(a, "generate_storyboard")
-    f1 = [t for t in a._project.takes_for("shot", s1["id"], "image") if t["status"] == "ready"]
-    f2 = [t for t in a._project.takes_for("shot", s2["id"], "image") if t["status"] == "ready"]
-    assert f1 and f2 and f2[0]["from_take"] == f1[0]["id"]  # the batch used the picture it had just made
-    a.set_verdict(f1[0]["id"], "approved")
+    take = lambda s, label: next(t for t in a._project.takes_for("shot", s["id"], "image")  # noqa: E731
+                                 if (t.get("label") or "frame") == label and t["status"] == "ready")
+    start1, end1, start2 = take(s1, "frame"), take(s1, "end"), take(s2, "frame")
+    assert end1["from_take"] == start1["id"] and start2["from_take"] == end1["id"]  # shot 1 moves, so it has an end
+    a.set_verdict(start1["id"], "approved")
+    a.set_verdict(end1["id"], "approved")
+    assert a._project.shot(s1["id"])["end_frame"] == end1["id"] and a._project.shot(s1["id"])["frame"] == start1["id"]
     a.generate_frames(s2["id"], 1)
-    body = next(f["body"] for f in reversed(list(fake.flows.values())) if "comes right after" in f["body"]["prompt"])
-    assert body["images"][0] == {"type": "generation", "generation_id": f1[0]["gen_id"]}
-    a.update_shot(s2["id"], {"follows": False})
-    assert prompts.continuity_take(a._project, a._project.shot(s2["id"])) is None
+    body = next(f["body"] for f in reversed(list(fake.flows.values())) if "another camera" in f["body"]["prompt"])
+    assert body["images"][0] == {"type": "generation", "generation_id": end1["gen_id"]}
+    a.update_shot(s2["id"], {"cut": "continuous"})
+    assert prompts.keyframe(a._project, a._project.shot(s2["id"]), "start")["id"] == end1["id"]
+    assert "continuous" in a.generate_frames(s2["id"], 1)["error"]
+    a.update_shot(s2["id"], {"cut": "fresh"})
+    assert prompts.continuity_source(a._project, a._project.shot(s2["id"]))[0] is None

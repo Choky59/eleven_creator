@@ -2,7 +2,7 @@
 // Step 7: the film in order with the kept takes. Play it all (pictures and sound on one clock), trim each shot,
 // move shots, pick another take.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { act, call, mediaUrl, store, visibleTakes } from '../api'
+import { shotStart, act, call, mediaUrl, store, visibleTakes } from '../api'
 import { t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import Tiles from '../components/Tiles.vue'
@@ -19,7 +19,7 @@ const shot = computed(() => clip.value && shotOf(clip.value.shot))
 const videoTakes = computed(() => (shot.value ? visibleTakes('shot', shot.value.id, 'video').filter((x) => x.status === 'ready') : []))
 const thumb = (c) => {
   const s = shotOf(c.shot)
-  const f = s && p.value.takes[s.frame]
+  const f = s && p.value.takes[shotStart(s)]
   return f?.file ? mediaUrl(f.file) : (c.kind === 'still' ? mediaUrl(c.file) : '')
 }
 const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`

@@ -58,35 +58,84 @@ def style_refs(p: Project, n: int = 2) -> list[dict]:
     return [eleven.ref_inline(os.path.join(p.dir, r["file"])) for r in p.data["idea"].get("style_refs", [])[:n]]
 
 
-def prev_shot(p: Project, shot: dict) -> dict | None:
-    """The shot just before this one in the film (across scenes); None for the first shot or a fresh start
-    (follows = False)."""
+CUT_STARTS = ("cut", "smash", "whip")  # a new camera on the same moment
+
+
+def cut_of(shot: dict) -> str:
+    """How this shot joins the one before it (models.CUTS). Old films: continue_prev = continuous, follows False =
+    fresh."""
+    if shot.get("cut") in models.CUTS:
+        return shot["cut"]
+    if shot.get("continue_prev"):
+        return "continuous"
     if shot.get("follows") is False:
-        return None
+        return "fresh"
+    return "cut"
+
+
+def prev_shot(p: Project, shot: dict) -> dict | None:
+    """The shot just before this one in the film, across scenes."""
     shots = p.shots()
     i = next((k for k, s in enumerate(shots) if s["id"] == shot["id"]), 0)
     return shots[i - 1] if i > 0 else None
 
 
-def continuity_take(p: Project, shot: dict, unapproved: bool = False) -> dict | None:
-    """The frame this shot continues from: the picture the user approved for the shot before. With `unapproved`
-    (the automatic whole-storyboard run, where nobody can choose yet) the newest ready one is used instead."""
-    prev = prev_shot(p, shot)
-    if not prev:
-        return None
-    t = p.data["takes"].get(prev.get("frame"))
-    if t and t.get("file"):
-        return t
-    if not unapproved:
-        return None
-    ready = [x for x in p.takes_for("shot", prev["id"], "image") if x.get("status") == "ready" and x.get("file")
-             and x.get("verdict") != "rejected"]
+def same_scene(p: Project, a: dict, b: dict) -> bool:
+    try:
+        return p.scene_of(a["id"])["id"] == p.scene_of(b["id"])["id"]
+    except StopIteration:
+        return False
+
+
+def _newest(p: Project, shot: dict, label: str) -> dict | None:
+    ready = [x for x in p.takes_for("shot", shot["id"], "image") if x.get("status") == "ready" and x.get("file")
+             and x.get("verdict") != "rejected" and (x.get("label") or "frame") == label]
     return ready[-1] if ready else None
 
 
-def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | None = None) -> tuple[str, list[dict]]:
-    """The picture prompt and references for one shot. `prev` is the take this shot continues from (see
-    continuity_take); its picture goes first, so the story stays the same place, people and look."""
+def keyframe(p: Project, shot: dict, which: str, unapproved: bool = False) -> dict | None:
+    """The shot's start or end picture. A continuous shot starts on the end picture of the shot before. With
+    `unapproved` (the automatic storyboard run) the newest ready picture stands in for an approved one."""
+    if which == "start" and cut_of(shot) == "continuous":
+        prev = prev_shot(p, shot)
+        return keyframe(p, prev, "end", unapproved) if prev else None
+    t = p.data["takes"].get(shot.get("frame" if which == "start" else "end_frame") or "")
+    if t and t.get("file"):
+        return t
+    return _newest(p, shot, "frame" if which == "start" else "end") if unapproved else None
+
+
+def continuity_source(p: Project, shot: dict, unapproved: bool = False) -> tuple[dict | None, str | None, bool]:
+    """(picture, cut, needed) for this shot's start picture. The picture is where the shot before ENDS (its end
+    picture, or its start when it has no end), so a new shot never copies where the last one began. `needed` says
+    the cut asks for a picture that is not there yet. A new scene with a plain cut starts fresh (the cast and place
+    references carry the look); a match cut may cross scenes."""
+    cut = cut_of(shot)
+    prev = prev_shot(p, shot)
+    if not prev or cut == "fresh" or (cut in CUT_STARTS and not same_scene(p, prev, shot)):
+        return None, None, False
+    src = keyframe(p, prev, "end", unapproved) or keyframe(p, prev, "start", unapproved)
+    return src, cut, src is None
+
+
+CONTINUITY_WORDS = {
+    "cut": ("Reference 1 is the moment just before this shot, seen by another camera. Keep the same characters "
+            "(faces, hair, clothes, what they hold), the same place, light and time of day, and where everyone "
+            "stands. Use a clearly different camera setup: do not copy its framing, angle or lens."),
+    "smash": ("Reference 1 is the shot just before; this is a smash cut to a sudden, bolder moment in the same "
+              "story. Keep the same characters and their clothes; the framing is new and striking."),
+    "whip": ("Reference 1 is the shot just before; this shot arrives with a fast whip pan. Keep the same characters, "
+             "clothes, place and light; the camera now faces a different part of the scene."),
+    "match": ("Match cut from reference 1: put the main shape of this picture in the same place, size and angle in "
+              "the frame as the main shape of reference 1, so one image can dissolve into the other. The subject, "
+              "place and time are the ones described here."),
+}
+
+
+def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | None = None,
+               cut: str | None = None) -> tuple[str, list[dict]]:
+    """The start picture's prompt and references. `prev` is the picture this shot cuts from (continuity_source);
+    it goes first, with words for the kind of cut."""
     text = (prompt or shot["image_prompt"]).strip().rstrip(".")
     parts = [f"{SIZE_WORDS.get(shot['size'], shot['size'])}. {text}."]
     refs: list[dict] = []
@@ -95,12 +144,7 @@ def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | N
         r = take_ref(p, prev)
         if r:
             refs.append(r)
-            parts.append("This shot comes right after the first reference image in the same story: keep the same "
-                         "characters with the same faces and clothes, and the same art style. If this description "
-                         "is in the same place, keep the place, set, props, lighting and time of day too, and "
-                         "anyone who was there stays there unless the description says they left (a close-up may "
-                         "leave them out of frame). Change only the camera angle and what this description says "
-                         "happens.")
+            parts.append(CONTINUITY_WORDS.get(cut or "cut", CONTINUITY_WORDS["cut"]))
     for cid in shot.get("cast", []):
         card = next((c for c in p.data["cast"] if c["id"] == cid), None)
         if not card:
@@ -118,6 +162,31 @@ def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | N
         parts.append(f"Style: {look(p)}.")
     parts.append("No text, no letters, no watermark.")
     return " ".join(parts), refs[:14]
+
+
+def wants_end(shot: dict) -> bool:
+    """An end picture is worth making when the camera moves or the shot says how it ends."""
+    return bool(shot.get("end_prompt")) or (shot.get("camera") or "static") != "static"
+
+
+def shot_end_image(p: Project, shot: dict, start: dict) -> tuple[str, list[dict]]:
+    """The end picture: the same shot a few seconds later, after the action and the camera move, made from the
+    start picture so the two keyframes belong together (the video model animates from one to the other)."""
+    end = (shot.get("end_prompt") or "").strip().rstrip(".")
+    move = CAMERA_WORDS.get(shot.get("camera"), "")
+    parts = [f"The LAST frame of this shot, {shot.get('duration', 5)} seconds after reference 1, which is its first "
+             f"frame.",
+             f"By now: {end or (shot.get('motion_prompt') or shot.get('action') or '').strip().rstrip('.')}.",
+             f"Camera: {move} Show the framing where that move ends." if move else "",
+             "Keep the same characters with the same faces, hair and clothes, the same place, light, time of day and "
+             "art style as reference 1. Only the camera position and what the action changed are different.",
+             "No text, no letters, no watermark."]
+    refs = [take_ref(p, start)]
+    for cid in shot.get("cast", []):
+        card = next((c for c in p.data["cast"] if c["id"] == cid), None)
+        if card:
+            refs.extend(card_refs(p, card))
+    return " ".join(x for x in parts if x), [r for r in refs if r][:14]
 
 
 def card_image(p: Project, card: dict) -> tuple[str, list[dict]]:
@@ -152,11 +221,16 @@ CAMERA_WORDS = {
 }
 
 
+WHIP_IN = "The clip opens on a fast whip pan with heavy motion blur that settles into the shot."
+
+
 def shot_motion(p: Project, shot: dict) -> str:
     # The first frame already carries the look. A style line here fights it: an illustrated frame with "film
     # still, grain" turns into live action within two seconds and the characters become other people.
-    parts = [(shot.get("motion_prompt") or shot.get("action") or "").strip().rstrip(".") + ".",
+    parts = [WHIP_IN if cut_of(shot) == "whip" else "",
+             (shot.get("motion_prompt") or shot.get("action") or "").strip().rstrip(".") + ".",
              CAMERA_WORDS.get(shot.get("camera"), ""),
+             "The clip ends exactly on the last frame given." if shot.get("end_frame") else "",
              "Keep the exact art style, rendering and colors of the first frame for the whole clip: if it is an "
              "illustration or animation, it stays one; never turn it into live action or another style.",
              "Every character keeps the same face, hair, body and clothes from the first to the last frame; nobody "

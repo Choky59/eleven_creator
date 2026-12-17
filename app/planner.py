@@ -42,6 +42,16 @@ class Shot(BaseModel):
                                           "later), no text in the image.")
     motion_prompt: str = Field(description="English. What moves during the clip and how the camera moves, in the "
                                            "order it happens. One or two sentences.")
+    end_prompt: str = Field(description="English. The LAST frame of the shot, after the action and the camera move: "
+                                        "what has changed and the framing where the move ends (e.g. 'the camera "
+                                        "has risen above the crowd; El Choki is small in the center, trophy held "
+                                        "high'). Empty for a static shot where nothing changes.")
+    cut: Literal["cut", "continuous", "match", "smash", "whip", "fresh"] = Field(
+        description="How this shot joins the shot before it. cut = new camera angle on the next moment (the usual); "
+                    "continuous = the camera keeps rolling from where the last shot ended (a long take split in "
+                    "two); match = a new place or time whose main shape matches the last frame (a graphic match); "
+                    "smash = a sudden jump to a loud or shocking moment; whip = a whip pan into the next view; "
+                    "fresh = unrelated to the shot before. The first shot of a scene is usually cut or match.")
     dialogue: list[Line] = Field(description="Lines spoken in this shot; empty when nobody speaks.")
     sfx: str = Field(description="English. The sound effects of this shot in one short phrase, or empty.")
 
@@ -89,6 +99,9 @@ How the film gets made, so you plan for it:
   shots be wide, about places, or about the back or silhouette of a character.
 - Video models do simple motion well: one clear action and one camera move per shot. Split complex action into
   more shots. Never ask for text, signs with words, logos or subtitles in the picture.
+- Shoot it like a film, not a slideshow: vary shot sizes, angles and camera moves, and use the cut on purpose.
+  Each shot has a start picture and, when the camera or the action moves, an end picture; the video model moves
+  from one to the other, so describe both (image_prompt = first frame, end_prompt = last frame).
 - Characters, places and props that appear more than once get a card, so they look the same in every shot.
 - Continuity inside a scene: shots of one scene happen in the same place, light and time, one after the other.
   A character who is in the scene stays in it until the action shows them leave. In every shot, `cast` lists
@@ -148,7 +161,10 @@ def fix_prompt(p: Project, take: dict, complaint: str, lang: str) -> tuple[Fixed
                                  f"from this prompt:\n{take['prompt']}"},
         claude.image(path),
         {"type": "text", "text": f"What the filmmaker says is wrong: {complaint or 'it does not match the shot'}.\n"
-                                 "Write a better first-frame prompt. Keep everything that is right."},
+                                 + ("Write a better description of how this shot ENDS (its last frame): what "
+                                    "has changed and where the camera ended. Keep everything that is right."
+                                    if take.get("label") == "end" else
+                                    "Write a better first-frame prompt. Keep everything that is right.")},
     ]
     return claude.ask("You fix prompts for AI image models. You look at the picture, find why it differs from what "
                       "was wanted, and rewrite the prompt so the model gets it right: be concrete about the subject, "
@@ -223,7 +239,8 @@ def _shot_data(s: Shot, names: dict[str, str], talk: bool = True) -> dict:
             "image_prompt": s.image_prompt, "motion_prompt": s.motion_prompt,
             "dialogue": [{"character": names.get(x.character.lower()), "name": x.character, "text": x.text}
                          for x in s.dialogue] if talk else [],
-            "sfx": s.sfx, "frame": None, "video": None, "continue_prev": False}
+            "sfx": s.sfx, "frame": None, "video": None, "continue_prev": False, "cut": s.cut,
+            "end_prompt": s.end_prompt, "end_frame": None}
 
 
 def apply_script(p: Project, sc: Script) -> None:
