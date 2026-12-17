@@ -22,7 +22,7 @@ if __package__ in (None, ""):  # run as a file
 from .core import Deliverable, Marker  # noqa: E402
 from .resolve_ops import add_markers, render  # noqa: E402
 
-TAG = "drone-editor"
+TAG = "eleven-creator"
 FIT = {"crop": "scaleToCrop", "fit": "scaleToFit"}
 
 
@@ -72,7 +72,7 @@ def clean_timeline_name(name: str) -> str:
     """Resolve refuses timeline names with the characters Windows forbids in file names (: / \\ * ? " < > |)."""
     name = re.sub(r"\s*:\s*", " - ", name)
     name = re.sub(r'[\\/*?"<>|]+', " ", name)
-    return re.sub(r"\s+", " ", name).strip(" .-") or "Drone Editor"
+    return re.sub(r"\s+", " ", name).strip(" .-") or "Eleven Creator"
 
 
 def unique_timeline_name(project, name: str) -> str:
@@ -127,10 +127,12 @@ def action_send(req: dict) -> dict:
     project = current_project(pm, req.get("project"))
     media_pool = project.GetMediaPool()
     pieces = sorted(req["pieces"], key=lambda p: p["record"])
-    paths = [p["src_path"] for p in pieces] + ([req["song"]["path"]] if req.get("song") else [])
+    audio = req.get("audio") or []
+    paths = [p["src_path"] for p in pieces] + ([req["song"]["path"]] if req.get("song") else []) \
+        + [a["path"] for a in audio]
     items = import_items(media_pool, paths, video={p["src_path"] for p in pieces})
 
-    name = unique_timeline_name(project, req.get("timeline") or "Drone Editor")
+    name = unique_timeline_name(project, req.get("timeline") or "Eleven Creator")
     tl = media_pool.CreateEmptyTimeline(name)
     if not tl:
         raise BridgeError(f"Resolve did not create the timeline '{name}'.")
@@ -175,6 +177,25 @@ def action_send(req: dict) -> dict:
             "mediaPoolItem": song_item, "startFrame": first, "endFrame": first + count,
             "recordFrame": start, "trackIndex": 1, "mediaType": 2}]))
 
+    # Other sounds, each on its own track (A1 dialogue, A2 effects, A3 ambience, A4 music), placed by time
+    audio_added = 0
+    if audio:
+        need = max(a["track"] for a in audio)
+        while (tl.GetTrackCount("audio") or 0) < need:
+            if not tl.AddTrack("audio", "stereo"):
+                break
+        for a in sorted(audio, key=lambda x: (x["track"], x["record"])):
+            it = items[a["path"]]
+            afps = float(it.GetClipProperty("FPS") or tl_fps)
+            count = max(1, int(round(a["length"] * afps)))
+            ok = media_pool.AppendToTimeline([{
+                "mediaPoolItem": it, "startFrame": 0, "endFrame": count,
+                "recordFrame": start + int(round(a["record"] * tl_fps)), "trackIndex": a["track"], "mediaType": 2}])
+            audio_added += 1 if ok else 0
+        for i, label in enumerate(req.get("audio_names") or [], start=1):
+            if i <= (tl.GetTrackCount("audio") or 0):
+                tl.SetTrackName("audio", i, label)
+
     for item, p in zip(added, pieces):
         if p.get("color"):
             item.SetClipColor(p["color"])
@@ -190,6 +211,7 @@ def action_send(req: dict) -> dict:
         a1 = tl.GetItemListInTrack("audio", 1) or []
         song_len = int(a1[-1].GetDuration()) if a1 else None
     return {"project": project.GetName(), "timeline": name, "clips": len(added), "song": song_added,
+            "audio": audio_added, "audio_wanted": len(audio),
             "song_frames": song_len,
             "markers": n_markers, "fps": tl_fps, "start_frame": start, "end_frame": int(tl.GetEndFrame()),
             "rejected_settings": rejected, "placed": placed}

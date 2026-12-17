@@ -1,0 +1,140 @@
+"""The whole workflow through the API with a fake Claude and a fake ElevenLabs: script, cards, storyboard frames,
+approval, draft and final videos, voices and sound, then the timeline."""
+
+import time
+
+import pytest
+
+from app import api as api_mod, claude, eleven, planner
+from app.api import Api
+
+
+def wait(cond, timeout=5.0):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if cond():
+            return True
+        time.sleep(0.02)
+    raise AssertionError("timed out")
+
+
+SCRIPT = planner.Script(
+    title="El último faro", logline="Un guardián decide si deja su isla.",
+    cast=[planner.Card(kind="character", name="Tomás", description="old keeper, grey beard, yellow raincoat",
+                       voice="old man, gravelly, warm"),
+          planner.Card(kind="place", name="Lighthouse", description="white stone lighthouse on black rocks", voice="")],
+    scenes=[planner.Scene(title="Tormenta", summary="Tomás encuentra la botella.", ambience="storm, wind",
+                          music="low strings", shots=[
+                              planner.Shot(duration=5, size="wide", camera="slow push in", action="La isla.",
+                                           cast=["Lighthouse"], image_prompt="A lighthouse at night in a storm",
+                                           motion_prompt="Waves crash", dialogue=[], sfx="thunder"),
+                              planner.Shot(duration=4, size="close-up", camera="static", action="Tomás lee.",
+                                           cast=["Tomás", "nobody"], image_prompt="Tomás reads a wet note",
+                                           motion_prompt="He looks up",
+                                           dialogue=[planner.Line(character="Tomás", text="[whispers] Soy yo.")],
+                                           sfx="")])])
+
+
+@pytest.fixture
+def a(fake, monkeypatch):
+    def fake_ask(system, content, schema, **kw):
+        if schema is planner.Script:
+            return SCRIPT, {"input_tokens": 1000, "output_tokens": 500}
+        if schema is planner.FixedPrompt:
+            return planner.FixedPrompt(problem="The note is dry.", image_prompt="Tomás reads a soaking wet note"), {}
+        raise AssertionError(schema)
+    monkeypatch.setattr(claude, "ask", fake_ask)
+    x = Api()
+    x.new_project("Faro", "short")
+    x.set_idea({"text": "A keeper finds a bottle."})
+    return x
+
+
+def last_body(fake, n):
+    """The body of the n-th flow ElevenLabs received (generations are sent from background threads)."""
+    wait(lambda: len(fake.flows) >= n)
+    return fake.flows[f"g{n}"]["body"]
+
+
+def run_job(a, method, *args):
+    r = getattr(a, method)(*args)
+    assert "started" in r, r
+    wait(lambda: not a._jobs.snapshot()["running"])
+    assert not a._jobs.snapshot()["error"], a._jobs.snapshot()["error"]
+
+
+def test_whole_flow(a, fake, monkeypatch):
+    run_job(a, "write_script", "es")
+    v = a.project()
+    shots = [s for sc in v["script"]["scenes"] for s in sc["shots"]]
+    tomas = next(c for c in v["cast"] if c["name"] == "Tomás")
+    assert shots[1]["cast"] == [tomas["id"]]  # unknown names are dropped
+    assert shots[1]["dialogue"][0]["character"] == tomas["id"]
+    assert v["usage"]["calls"] == 1
+
+    # a reference sheet, approved, becomes the reference of every shot with Tomás
+    a.generate_sheet(tomas["id"], 1)
+    sheet = next(t for t in a._project.data["takes"].values() if t["target"]["id"] == tomas["id"])
+    wait(lambda: sheet["status"] == "ready")
+    a.set_verdict(sheet["id"], "approved")
+    assert a._project.card(tomas["id"])["sheet"] == sheet["id"]
+
+    a.generate_frames(shots[1]["id"], 2)
+    body = last_body(fake, 3)
+    assert body["images"] == [{"type": "generation", "generation_id": sheet["gen_id"]}]
+    assert "close-up on the face" in body["prompt"] and "Style:" in body["prompt"]
+    frames = a._project.takes_for("shot", shots[1]["id"], "image")
+    wait(lambda: all(t["status"] == "ready" for t in frames))
+    a.set_verdict(frames[0]["id"], "approved")
+    a.set_verdict(frames[1]["id"], "approved")  # only one approved frame per shot
+    assert a._project.shot(shots[1]["id"])["frame"] == frames[1]["id"] and frames[0]["verdict"] is None
+
+    # fix a take: Claude rewrites the prompt and a new take is made
+    run_job(a, "fix_take", frames[0]["id"], "the note should be wet", "en")
+    assert a._project.shot(shots[1]["id"])["image_prompt"] == "Tomás reads a soaking wet note"
+    assert len(a._project.takes_for("shot", shots[1]["id"], "image")) == 3
+
+    # draft video from the approved frame, then the final from the approved draft
+    assert a.generate_video(shots[0]["id"])["error"].startswith("Approve a storyboard frame")
+    a.generate_video(shots[1]["id"], "draft")
+    vbody = last_body(fake, 5)
+    assert vbody["start_frame"] == {"type": "generation", "generation_id": frames[1]["gen_id"]}
+    assert vbody["model_id"] == "veo-3.1-fast-generate-001" and vbody["duration_secs"] == 4
+    draft = a._project.takes_for("shot", shots[1]["id"], "video")[0]
+    wait(lambda: draft["status"] == "ready")
+    a.set_verdict(draft["id"], "approved")
+    a.animate_all("final")
+    final = [t for t in a._project.takes_for("shot", shots[1]["id"], "video") if t["stage"] == "final"][0]
+    assert final["prompt"] == draft["prompt"] and final["model"] == "veo-3.1-generate-001"
+
+    # voices: dialogue needs one; then the sound for everything
+    assert "Choose a voice" in a.generate_dialogue(shots[1]["id"])["error"]
+    a.set_card_voice(tomas["id"], {"voice_id": "v1", "name": "Old"})
+    v = a.sound_all()
+    assert "error" not in v, v
+    kinds = sorted(t["label"] for t in a._project.data["takes"].values() if t["kind"] in ("tts", "sfx", "music"))
+    assert kinds == ["ambience", "dialogue", "music", "sfx"]
+    wait(lambda: all(t["status"] in ("ready", "failed") for t in a._project.data["takes"].values()))
+    tts = next(c for c in fake.calls if c[1].startswith("/v1/text-to-speech/v1"))
+    assert tts[2]["json"]["model_id"] == "eleven_v3" and tts[2]["json"]["text"] == "[whispers] Soy yo."
+
+    tl = a.timeline()
+    assert [c["kind"] for c in tl["clips"]] == ["missing", "video"]
+    assert {e["bus"] for e in tl["audio"]} == {"dialogue", "sfx", "ambience", "music"}
+
+
+def test_delete_and_undo_a_shot(a):
+    run_job(a, "write_script", "en")
+    sc = a.project()["script"]["scenes"][0]
+    shot = sc["shots"][0]
+    a.delete_shot(shot["id"])
+    assert len(a.project()["script"]["scenes"][0]["shots"]) == 1
+    a.restore_shot(sc["id"], 0, shot)
+    assert a.project()["script"]["scenes"][0]["shots"][0]["id"] == shot["id"]
+
+
+def test_nothing_is_sent_without_elevenlabs(a, monkeypatch):
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    monkeypatch.setattr(eleven, "_status_cache", {"at": 0.0, "value": None})
+    run_job(a, "write_script", "en")
+    assert "Connect ElevenLabs" in a.generate_storyboard()["error"]
