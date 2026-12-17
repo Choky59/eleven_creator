@@ -1,7 +1,7 @@
 <script setup>
 // Step 2: Claude writes scenes and shots; every field stays editable. Saves when a field loses focus.
 import { computed, ref } from 'vue'
-import { act, call, notify, runJob, store } from '../api'
+import { talks, act, call, notify, runJob, store } from '../api'
 import { lang, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import Tiles from '../components/Tiles.vue'
@@ -48,7 +48,7 @@ function rewrite(s) {
 const tiles = computed(() => [
   { value: sc.value?.scenes.length || 0, label: t('sc.scenes') },
   { value: shots.value.length, label: t('sc.shots') },
-  { value: shots.value.reduce((a, s) => a + s.dialogue.length, 0), label: t('sc.lines') },
+  ...(talks() ? [{ value: shots.value.reduce((a, s) => a + s.dialogue.length, 0), label: t('sc.lines') }] : []),
   { value: `${Math.round(total.value)} / ${p.value.idea.duration} s`, label: t('ed.length'), tone: Math.abs(total.value - p.value.idea.duration) > p.value.idea.duration * 0.25 ? 'warn' : 'ok' },
 ])
 const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
@@ -119,7 +119,7 @@ const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
             <button class="link bad" @click="delLine(x, k)">✕</button>
           </div>
           <div class="row">
-            <button class="link" @click="addLine(x)">💬 {{ t('sc.addline') }}</button>
+            <button v-if="talks()" class="link" @click="addLine(x)">💬 {{ t('sc.addline') }}</button>
             <label class="inline grow">🔊 {{ t('sc.sfx') }}<input :value="x.sfx" @change="shot(x.id, { sfx: $event.target.value })" /></label>
             <Optimize kind="sfx" :text="x.sfx" ref-type="shot" :ref-id="x.id" @apply="(v) => shot(x.id, { sfx: v })" />
             <button class="link" @click="open[x.id] = !open[x.id]">{{ open[x.id] ? '▾' : '▸' }} {{ t('sc.prompts') }}</button>

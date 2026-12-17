@@ -150,3 +150,6 @@ export function okToSpend(n, t) {
 export const shotsOf = () => (store.project?.script?.scenes || []).flatMap((sc) => sc.shots)
 export const cardOf = (id) => (store.project?.cast || []).find((c) => c.id === id)
 export const visibleTakes = (type, id, kind = null) => takesFor(type, id, kind).filter((x) => !x.hidden)
+
+// False when the film is set to "No dialogue" in Idea & look (nobody speaks, no voices to choose).
+export const talks = () => store.project?.idea?.dialogue !== false

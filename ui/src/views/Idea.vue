@@ -23,6 +23,13 @@ function save(fields) {
     if (r) saved.value = true
   }, 500)
 }
+const talks = computed(() => form.dialogue !== false)
+async function setTalk(on) {
+  const n = (p.value.script?.scenes || []).reduce((a, sc) => a + sc.shots.reduce((b, s) => b + s.dialogue.length, 0), 0)
+  if (!on && n && !window.confirm(t('i.talk.confirm', { n }))) return
+  form.dialogue = on
+  await act('set_idea', { dialogue: on })
+}
 function setLook(id) { save({ look: id, sublook: null, style_prompt: cat.value.looks[id] }) }
 function setSub(s) { save({ sublook: s ? s.id : null, style_prompt: s ? s.prompt : cat.value.looks[form.look] }) }
 const subs = computed(() => cat.value.sublooks?.[form.look] || [])
@@ -92,10 +99,18 @@ const refs = computed(() => p.value.idea.style_refs || [])
         </div>
       </div>
       <div class="card">
-        <div class="panel-title"><h3>{{ t('i.lang') }}</h3></div>
-        <select :value="form.language" @change="save({ language: $event.target.value })">
-          <option v-for="(name, code) in cat.languages" :key="code" :value="code">{{ name }}</option>
-        </select>
+        <div class="panel-title"><h3>{{ t('i.talk') }}</h3></div>
+        <div class="seg talk">
+          <button :class="{ on: talks }" @click="setTalk(true)">💬 {{ t('i.talk.yes') }}</button>
+          <button :class="{ on: !talks }" @click="setTalk(false)">🔇 {{ t('i.talk.no') }}</button>
+        </div>
+        <template v-if="talks">
+          <div class="small muted lang-label">{{ t('i.lang') }}</div>
+          <select :value="form.language" @change="save({ language: $event.target.value })">
+            <option v-for="(name, code) in cat.languages" :key="code" :value="code">{{ name }}</option>
+          </select>
+        </template>
+        <p v-else class="small muted">{{ t('i.talk.nod') }}</p>
       </div>
     </div>
 
@@ -180,6 +195,9 @@ select { width: 100%; }
 .subs .look b { font-size: 12.5px; line-height: 1.25; }
 .subs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .subs-search { width: 240px; }
+.talk { width: 100%; margin-bottom: 10px; }
+.talk button { flex: 1; }
+.lang-label { margin-bottom: 4px; }
 .props-title { margin: 12px 0 6px; }
 .props { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .look { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; color: var(--text); }

@@ -55,7 +55,7 @@ def timeline(p: Project) -> dict:
                 src = {"kind": "missing", "take": None, "file": None, "stage": None}
             clips.append({"shot": sh["id"], "scene": sc["id"], "start": round(t, 3), "length": dur,
                           "in": float(sh.get("trim_in") or 0.0), **src})
-            d = _sound(p, "shot", sh["id"], "dialogue")
+            d = _sound(p, "shot", sh["id"], "dialogue") if sh.get("dialogue") else None  # none when the film has no talking
             if d:
                 audio.append({"bus": "dialogue", "file": d["file"], "start": round(t + DIALOGUE_DELAY, 3),
                               "take": d["id"], "shot": sh["id"],

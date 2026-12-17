@@ -19,7 +19,7 @@ from .project import PROJECTS, Project, list_projects, new_id, slug
 from .resolve import client as resolve
 
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
-IDEA_KEYS = {"text", "duration", "aspect", "language", "look", "sublook", "style_prompt", "notes", "title"}
+IDEA_KEYS = {"dialogue", "text", "duration", "aspect", "language", "look", "sublook", "style_prompt", "notes", "title"}
 
 
 def safe(fn):
@@ -290,6 +290,10 @@ class Api:
                 if sub or d.get("look") in models.LOOKS:
                     d["style_prompt"] = sub["prompt"] if sub else models.LOOKS[d["look"]]
             d = p.data["idea"]
+            if idea.get("dialogue") is False:  # no dialogue: the lines already in the script go too
+                for sc in (p.data.get("script") or {}).get("scenes", []):
+                    for s in sc["shots"]:
+                        s["dialogue"] = []
             d["duration"] = max(10, min(600, int(d.get("duration") or 30)))
             if d.get("aspect") not in models.ASPECTS:
                 d["aspect"] = "16:9"

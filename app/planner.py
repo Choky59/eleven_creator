@@ -101,12 +101,18 @@ LANG_NAMES = {"en": "English", "es": "Spanish"}
 SHEET_KINDS = ("character", "place", "prop")
 
 
+def has_dialogue(p: Project) -> bool:
+    return p.data["idea"].get("dialogue", True) is not False
+
+
 def _brief(p: Project, lang: str) -> str:
     idea = p.data["idea"]
     tpl = p.data.get("template", "short")
     return (f"Kind of film: {tpl}.\nLength: about {idea['duration']} seconds.\nShape: {idea['aspect']}.\n"
             f"Film language (dialogue): {models.LANGUAGES.get(idea.get('language', 'en'), 'English')}.\n"
-            f"Interface language: {LANG_NAMES.get(lang, 'English')}.\nLook: {idea.get('style_prompt', '')}\n\n"
+            + ("" if has_dialogue(p) else "Dialogue: NONE. Nobody speaks in this film: every shot's dialogue list is "
+               "empty. Tell the story with action, faces, sound effects, ambience and music.\n")
+            + f"Interface language: {LANG_NAMES.get(lang, 'English')}.\nLook: {idea.get('style_prompt', '')}\n\n"
             f"The idea, in the filmmaker's words:\n{idea.get('text', '').strip()}")
 
 
@@ -207,12 +213,12 @@ def optimize(p: Project | None, kind: str, text: str, context: str, lang: str) -
 
 # ---------------------------------------------------------------- turning answers into project data
 
-def _shot_data(s: Shot, names: dict[str, str]) -> dict:
+def _shot_data(s: Shot, names: dict[str, str], talk: bool = True) -> dict:
     return {"id": new_id("sh"), "duration": round(max(2.0, min(8.0, float(s.duration))), 1), "size": s.size,
             "camera": s.camera, "action": s.action, "cast": [names[n.lower()] for n in s.cast if n.lower() in names],
             "image_prompt": s.image_prompt, "motion_prompt": s.motion_prompt,
             "dialogue": [{"character": names.get(x.character.lower()), "name": x.character, "text": x.text}
-                         for x in s.dialogue],
+                         for x in s.dialogue] if talk else [],
             "sfx": s.sfx, "frame": None, "video": None, "continue_prev": False}
 
 
@@ -232,7 +238,7 @@ def apply_script(p: Project, sc: Script) -> None:
     names = {k: v["id"] for k, v in by_name.items()}
     p.data["script"] = {"title": sc.title, "logline": sc.logline, "scenes": [
         {"id": new_id("sc"), "title": s.title, "summary": s.summary, "ambience": s.ambience, "music": s.music,
-         "shots": [_shot_data(x, names) for x in s.shots]} for s in sc.scenes]}
+         "shots": [_shot_data(x, names, has_dialogue(p)) for x in s.shots]} for s in sc.scenes]}
 
 
 def apply_scene(p: Project, scene_id: str, s: Scene) -> None:
@@ -241,5 +247,5 @@ def apply_scene(p: Project, scene_id: str, s: Scene) -> None:
         if sc["id"] == scene_id:
             p.data["script"]["scenes"][i] = {"id": scene_id, "title": s.title, "summary": s.summary,
                                              "ambience": s.ambience, "music": s.music,
-                                             "shots": [_shot_data(x, names) for x in s.shots]}
+                                             "shots": [_shot_data(x, names, has_dialogue(p)) for x in s.shots]}
             return

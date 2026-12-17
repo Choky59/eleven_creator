@@ -1,7 +1,7 @@
 <script setup>
 // Step 3: a card per character, place and prop. A kept reference sheet is "locked" and used in every shot.
 import { computed, ref } from 'vue'
-import { act, call, defaultImageModel, mediaUrl, okToSpend, priceOf, runJob, shotsOf, store, visibleTakes } from '../api'
+import { act, call, defaultImageModel, talks, mediaUrl, okToSpend, priceOf, runJob, shotsOf, store, visibleTakes } from '../api'
 import Optimize from '../components/Optimize.vue'
 import { lang, num, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
@@ -60,7 +60,7 @@ function playVoice(c) {
             <div v-for="r in c.refs" :key="r.id" class="photo"><img :src="mediaUrl(r.file)" /><button class="x" @click="act('remove_card_ref', c.id, r.id)">✕</button></div>
           </div>
         </div>
-        <div v-if="c.kind === 'character'" class="voice">
+        <div v-if="c.kind === 'character' && talks()" class="voice">
           <span class="small muted">🎙 {{ t('ca.voice') }}</span>
           <template v-if="c.voice">
             <button class="btn" @click="playVoice(c)">▶</button><b>{{ c.voice.name }}</b>

@@ -227,3 +227,22 @@ def test_seed_only_where_accepted():
     assert prompts.image_body(P(), "bytedance-seedream-5-lite", "x", [], 5)["seed"] == 5
     assert "seed" not in models.video_body("bytedance-seedance-v2.5", "x", aspect="16:9", duration=5, seed=5)[0]
     assert models.video_body("veo-3.1-fast-generate-001", "x", aspect="16:9", duration=8, seed=5)[0]["seed"] == 5
+
+
+def test_no_dialogue(a, monkeypatch):
+    """"No dialogue": Claude is told nobody speaks, any line it still writes is dropped, and turning it off clears
+    the lines already in the script."""
+    run_job(a, "write_script", "en")
+    lines = lambda: sum(len(s["dialogue"]) for sc in a._p().data["script"]["scenes"] for s in sc["shots"])  # noqa: E731
+    assert lines() == 1
+    a.set_idea({"dialogue": False})
+    assert lines() == 0
+    seen = {}
+    real = claude.ask
+
+    def spy(system, content, schema, **kw):
+        seen["text"] = str(content)
+        return real(system, content, schema, **kw)
+    monkeypatch.setattr(claude, "ask", spy)
+    run_job(a, "write_script", "en")
+    assert "Dialogue: NONE" in seen["text"] and lines() == 0
