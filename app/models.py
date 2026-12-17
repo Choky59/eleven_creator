@@ -38,6 +38,99 @@ VIDEO_MODELS = {
 
 LIPSYNC_MODELS = {"creatify-aurora-2": {"label": "Talking close-up", "about": "A still plus a line of dialogue."}}
 
+# ---------------------------------------------------------------- the camera department
+# Each choice turns into precise film vocabulary: size, lens and angle shape the pictures; the move and the speed
+# shape the video (and where the end picture is framed). ids stay in English: they are also what Claude writes.
+def _opts(rows):
+    return {r[0]: {"en": r[1], "es": r[2], "prompt": r[3]} for r in rows}
+
+
+SIZES = _opts([
+    ("extreme wide", "Extreme wide", "Gran plano general", "extreme wide shot, tiny figures in a vast space"),
+    ("wide", "Wide", "Plano general", "wide shot, full body and surroundings"),
+    ("medium", "Medium", "Plano medio", "medium shot from the waist up"),
+    ("medium close-up", "Medium close-up", "Plano medio corto", "medium close-up, head and shoulders"),
+    ("close-up", "Close-up", "Primer plano", "close-up on the face"),
+    ("extreme close-up", "Extreme close-up", "Primerísimo plano", "extreme close-up on a detail"),
+    ("insert", "Insert", "Inserto", "insert shot of an object"),
+    ("over the shoulder", "Over the shoulder", "Sobre el hombro", "over-the-shoulder shot"),
+    ("aerial", "Aerial", "Aéreo", "aerial view from high above"),
+    ("point of view", "Point of view", "Subjetivo (POV)", "point-of-view shot, seen through the character's eyes"),
+    ("two shot", "Two shot", "Plano a dos", "two shot, both characters framed together"),
+    ("cowboy", "Cowboy", "Plano americano", "cowboy shot from mid-thigh up"),
+])
+
+LENSES = _opts([
+    ("auto", "Auto", "Automático", ""),
+    ("14mm", "14 mm ultra wide", "14 mm ultra angular", "shot on a 14mm ultra-wide lens, strong perspective, deep space, "
+                                                       "slight edge distortion"),
+    ("24mm", "24 mm wide", "24 mm angular", "shot on a 24mm wide lens, roomy perspective, deep focus"),
+    ("35mm", "35 mm", "35 mm", "shot on a 35mm lens, natural perspective, environmental framing"),
+    ("50mm", "50 mm normal", "50 mm normal", "shot on a 50mm lens, human-eye perspective"),
+    ("85mm", "85 mm portrait", "85 mm retrato", "shot on an 85mm portrait lens, flattering compression, creamy "
+                                               "shallow depth of field"),
+    ("135mm", "135 mm telephoto", "135 mm teleobjetivo", "shot on a 135mm telephoto lens, strong compression, "
+                                                        "background pulled close and soft"),
+    ("macro", "Macro", "Macro", "macro lens, extreme detail, razor-thin focus"),
+    ("fisheye", "Fisheye", "Ojo de pez", "fisheye lens, curved horizon, exaggerated perspective"),
+    ("anamorphic", "Anamorphic", "Anamórfico", "anamorphic lens, oval bokeh, horizontal blue lens flares, "
+                                                "widescreen feel"),
+    ("tilt-shift", "Tilt-shift", "Tilt-shift", "tilt-shift lens, miniature effect, a thin band of focus"),
+])
+
+ANGLES = _opts([
+    ("eye level", "Eye level", "A la altura de los ojos", ""),
+    ("low", "Low angle (hero)", "Contrapicado (héroe)", "low angle looking up, the subject looms heroic"),
+    ("high", "High angle", "Picado", "high angle looking down, the subject looks small"),
+    ("top-down", "Top-down", "Cenital", "straight top-down overhead view"),
+    ("worm", "Worm's eye", "Ras de suelo", "worm's-eye view from the ground"),
+    ("dutch", "Dutch tilt", "Plano holandés", "dutch angle, the horizon tilted for unease"),
+    ("profile", "Profile", "Perfil", "side profile view"),
+    ("behind", "From behind", "Desde atrás", "seen from behind the subject"),
+])
+
+MOVES = _opts([
+    ("static", "Static", "Fija", "The camera stays still."),
+    ("slow push in", "Slow push in", "Acercamiento lento", "The camera slowly pushes in."),
+    ("pull out", "Pull out", "Alejamiento", "The camera slowly pulls back."),
+    ("pan left", "Pan left", "Paneo izquierda", "The camera pans left."),
+    ("pan right", "Pan right", "Paneo derecha", "The camera pans right."),
+    ("tilt up", "Tilt up", "Inclinación arriba", "The camera tilts up."),
+    ("tilt down", "Tilt down", "Inclinación abajo", "The camera tilts down."),
+    ("tracking", "Tracking", "Travelling lateral", "The camera tracks alongside the subject."),
+    ("steadicam follow", "Steadicam follow", "Steadicam siguiendo", "A smooth steadicam follows the subject from "
+                                                                     "behind."),
+    ("handheld", "Handheld", "Cámara en mano", "Subtle handheld camera movement."),
+    ("orbit", "Orbit", "Órbita", "The camera orbits slowly around the subject."),
+    ("orbit 180", "Orbit 180°", "Órbita 180°", "The camera arcs 180 degrees around the subject, ending on the other "
+                                               "side."),
+    ("crane up", "Crane up", "Grúa arriba", "The camera cranes up."),
+    ("crane down", "Crane down", "Grúa abajo", "The camera cranes down."),
+    ("drone reveal", "Drone reveal", "Revelación con dron", "A drone rises and pulls back to reveal the whole place."),
+    ("fpv dive", "FPV drone dive", "Picada FPV", "An FPV drone dives fast and low through the space, banking around "
+                                                 "obstacles."),
+    ("crash zoom", "Crash zoom", "Zoom de impacto", "A sudden fast crash zoom onto the subject."),
+    ("dolly zoom", "Dolly zoom (vertigo)", "Dolly zoom (vértigo)", "Dolly zoom: the background stretches while the "
+                                                                   "subject stays the same size."),
+    ("whip pan", "Whip pan", "Barrido rápido", "A fast whip pan with motion blur to the next subject."),
+    ("rack focus", "Rack focus", "Cambio de foco", "The focus racks from the foreground to the background."),
+    ("snorricam", "Snorricam", "Snorricam", "The camera is fixed to the character's body: they stay centered while "
+                                           "the world sways around them."),
+    ("bullet time", "Bullet time", "Bullet time", "Time almost freezes while the camera sweeps around the frozen "
+                                                  "moment."),
+    ("barrel roll", "Barrel roll", "Giro de cámara", "The camera rolls a full turn around its axis."),
+])
+
+SPEEDS = _opts([
+    ("normal", "Normal", "Normal", ""),
+    ("slow motion", "Slow motion", "Cámara lenta", "In slow motion, every detail drawn out."),
+    ("speed ramp", "Speed ramp", "Rampa de velocidad", "A speed ramp: real time, then dramatic slow motion at the peak "
+                                                       "of the action, then real time again."),
+    ("time-lapse", "Time-lapse", "Time-lapse", "Time-lapse: clouds, light and crowds rush by."),
+    ("freeze", "Freeze frame", "Cuadro congelado", "The action freezes at its peak while particles hang in the air."),
+])
+
+
 # How a shot joins the one before it (the editor's cut). The picture of the shot before is used as a reference for
 # all but "fresh"; only "continuous" reuses it as this shot's first frame.
 CUTS = {
@@ -274,7 +367,8 @@ def sublook(look: str, sub: str | None) -> dict | None:
 
 def catalog() -> dict:
     return {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "lipsync": LIPSYNC_MODELS, "templates": TEMPLATES,
-            "looks": LOOKS, "sublooks": SUBLOOKS, "cuts": CUTS, "aspects": ASPECTS, "languages": LANGUAGES}
+            "looks": LOOKS, "sublooks": SUBLOOKS, "cuts": CUTS, "sizes": SIZES, "lenses": LENSES,
+            "angles": ANGLES, "moves": MOVES, "speeds": SPEEDS, "aspects": ASPECTS, "languages": LANGUAGES}
 
 
 def default_model(kind: str, stage: str) -> str:

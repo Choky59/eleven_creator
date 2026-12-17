@@ -53,6 +53,9 @@ const blocked = (s) => { const src = source(s); return src.needed && !src.tid }
 const staleStart = (s) => { const src = source(s); return src.tid && pics(s, 'frame').some((x) => x.from_take && x.from_take !== src.tid && x.verdict !== 'rejected') }
 const staleEnd = (s) => startOf(s) && pics(s, 'end').some((x) => x.from_take && x.from_take !== startOf(s) && x.verdict !== 'rejected')
 const setCut = (s, c) => act('update_shot', s.id, { cut: c })
+// The camera department: size, lens and angle shape the pictures; the move and the speed shape the video.
+const CAMERA = [['sizes', 'size', 'medium'], ['lenses', 'lens', 'auto'], ['angles', 'angle', 'eye level'], ['moves', 'camera', 'static'], ['speeds', 'speed', 'normal']]
+const optName = (table, id) => cat.value[table]?.[id]?.[lang.code] || id
 
 // ---- what is left to make, and its price
 const missing = computed(() => shots.value.reduce((n, s) => {
@@ -105,8 +108,14 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
 
         <div class="card shot" :class="{ done: startOf(s) && (!wantsEnd(s) || s.end_frame) }">
           <div class="info">
-            <div class="row"><b class="num">{{ number(s) }}</b><span class="pill">{{ s.size }}</span><span class="pill">🎥 {{ s.camera }}</span><span class="small muted">{{ s.duration }} s</span></div>
+            <div class="row"><b class="num">{{ number(s) }}</b><span class="small muted">{{ s.duration }} s</span></div>
             <p>{{ s.action }}</p>
+            <div class="camera">
+              <label v-for="[table, key, def] in CAMERA" :key="key">{{ t('cam.' + key) }}
+                <select :value="s[key] || def" @change="act('update_shot', s.id, { [key]: $event.target.value })">
+                  <option v-for="(o, id) in cat[table]" :key="id" :value="id">{{ o[lang.code] }}</option>
+                </select></label>
+            </div>
             <div v-if="source(s).needed && cutOf(s) !== 'continuous'" class="from">
               <img v-if="pic(source(s).tid)" :src="mediaUrl(pic(source(s).tid))" alt="" />
               <span class="small" :class="source(s).tid ? 'muted' : 'warn'">{{ source(s).tid ? t('sb.cutfrom', { n: number(source(s).from) }) : t('sb.cutfrom.none', { n: number(source(s).from) }) }}</span>
@@ -147,7 +156,8 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
             </template>
           </div>
 
-          <div class="arrow" :title="s.camera"><span>🎥</span><b>→</b><span class="small muted">{{ s.camera }}</span></div>
+          <div class="arrow"><span>🎥</span><b>→</b><span class="small muted">{{ optName('moves', s.camera) }}</span>
+            <span v-if="s.speed && s.speed !== 'normal'" class="small accent">{{ optName('speeds', s.speed) }}</span></div>
 
           <!-- END -->
           <div class="lane">
@@ -174,12 +184,17 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
 .wide { max-width: 1500px; }
 .scene { display: flex; flex-direction: column; gap: 6px; }
 .scene h3 { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; font-size: 15px; }
-.shot { display: grid; grid-template-columns: 230px 1fr 64px 1fr; gap: 12px; }
+.shot { display: grid; grid-template-columns: 250px minmax(0, 1fr) 70px minmax(0, 1fr); gap: 12px; }
 .shot.done { border-color: #23462b; }
 .info { display: flex; flex-direction: column; gap: 6px; }
 .info p { margin: 0; font-size: 13px; }
 .info textarea { width: 100%; resize: vertical; font-size: 12px; }
 .num { font-size: 18px; color: var(--accent); }
+.camera { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 6px; }
+.camera label { display: flex; flex-direction: column; align-items: stretch; gap: 1px; font-size: 11px; color: var(--muted); }
+.camera select { font-size: 12px; padding: 3px 4px; width: 100%; min-width: 0; }
+.camera label { min-width: 0; }
+.accent { color: var(--accent); }
 .lane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .lane-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lane-head b { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 4px; }

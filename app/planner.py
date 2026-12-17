@@ -18,10 +18,11 @@ from pydantic import BaseModel, Field
 from . import claude, models
 from .project import Project, new_id
 
-Size = Literal["extreme wide", "wide", "medium", "medium close-up", "close-up", "extreme close-up", "insert",
-               "over the shoulder", "aerial", "point of view"]
-Camera = Literal["static", "slow push in", "pull out", "pan left", "pan right", "tilt up", "tilt down", "tracking",
-                 "handheld", "orbit", "crane up", "crane down", "dolly zoom"]
+Size = Literal[tuple(models.SIZES)]
+Camera = Literal[tuple(models.MOVES)]
+Lens = Literal[tuple(models.LENSES)]
+Angle = Literal[tuple(models.ANGLES)]
+Speed = Literal[tuple(models.SPEEDS)]
 
 
 class Line(BaseModel):
@@ -33,7 +34,12 @@ class Line(BaseModel):
 class Shot(BaseModel):
     duration: float = Field(description="Seconds on screen, 2 to 8.")
     size: Size
-    camera: Camera
+    camera: Camera = Field(description="The camera move during the clip.")
+    lens: Lens = Field(default="auto", description="The lens: wide lenses for space and energy, long lenses for faces and isolation, "
+                                   "macro for details, fisheye or anamorphic for a strong look. auto = no preference.")
+    angle: Angle = Field(default="eye level", description="Where the camera looks from: low for power, high for weakness, dutch for "
+                                     "unease, top-down for patterns.")
+    speed: Speed = Field(default="normal", description="normal, or slow motion / speed ramp / time-lapse / freeze for a key moment.")
     action: str = Field(description="What happens in the shot, one or two plain sentences in the interface language.")
     cast: list[str] = Field(description="Exact names of the character, place and prop cards visible in this shot.")
     image_prompt: str = Field(description="English. The first frame in full: who and what is in frame, where they "
@@ -99,7 +105,9 @@ How the film gets made, so you plan for it:
   shots be wide, about places, or about the back or silhouette of a character.
 - Video models do simple motion well: one clear action and one camera move per shot. Split complex action into
   more shots. Never ask for text, signs with words, logos or subtitles in the picture.
-- Shoot it like a film, not a slideshow: vary shot sizes, angles and camera moves, and use the cut on purpose.
+- Shoot it like a film, not a slideshow: vary shot sizes, lenses, angles and camera moves, and use the cut on
+  purpose. Use big moves (drone reveal, FPV dive, crash zoom, orbit 180, dolly zoom, bullet time, speed ramp) for
+  the key moments, and calm ones in between, so they land. One clear move per shot.
   Each shot has a start picture and, when the camera or the action moves, an end picture; the video model moves
   from one to the other, so describe both (image_prompt = first frame, end_prompt = last frame).
 - Characters, places and props that appear more than once get a card, so they look the same in every shot.
@@ -240,7 +248,7 @@ def _shot_data(s: Shot, names: dict[str, str], talk: bool = True) -> dict:
             "dialogue": [{"character": names.get(x.character.lower()), "name": x.character, "text": x.text}
                          for x in s.dialogue] if talk else [],
             "sfx": s.sfx, "frame": None, "video": None, "continue_prev": False, "cut": s.cut,
-            "end_prompt": s.end_prompt, "end_frame": None}
+            "end_prompt": s.end_prompt, "end_frame": None, "lens": s.lens, "angle": s.angle, "speed": s.speed}
 
 
 def apply_script(p: Project, sc: Script) -> None:

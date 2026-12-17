@@ -13,8 +13,7 @@ const cast = computed(() => p.value.cast || [])
 const shots = computed(() => (sc.value?.scenes || []).flatMap((s) => s.shots))
 const total = computed(() => shots.value.reduce((a, s) => a + Number(s.duration || 0), 0))
 const claudeOk = computed(() => store.init.credentials?.ok)
-const SIZES = ['extreme wide', 'wide', 'medium', 'medium close-up', 'close-up', 'extreme close-up', 'insert', 'over the shoulder', 'aerial', 'point of view']
-const CAMERAS = ['static', 'slow push in', 'pull out', 'pan left', 'pan right', 'tilt up', 'tilt down', 'tracking', 'handheld', 'orbit', 'crane up', 'crane down', 'dolly zoom']
+const optsOf = (table) => store.init.catalog[table] || {}
 const open = ref({})          // shot id -> prompts panel open
 const ask = ref({})           // scene id -> rewrite instruction
 
@@ -97,8 +96,11 @@ const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
           <div class="shot-head">
             <b>{{ t('sc.shot', { n: shots.indexOf(x) + 1 }) }}</b>
             <label class="inline">{{ t('sc.duration') }}<input type="number" min="1" max="20" step="0.5" :value="x.duration" @change="shot(x.id, { duration: +$event.target.value })" /></label>
-            <label class="inline">{{ t('sc.size') }}<select :value="x.size" @change="shot(x.id, { size: $event.target.value })"><option v-for="z in SIZES" :key="z">{{ z }}</option></select></label>
-            <label class="inline">{{ t('sc.camera') }}<select :value="x.camera" @change="shot(x.id, { camera: $event.target.value })"><option v-for="z in CAMERAS" :key="z">{{ z }}</option></select></label>
+            <label class="inline">{{ t('sc.size') }}<select :value="x.size" @change="shot(x.id, { size: $event.target.value })"><option v-for="(o, id) in optsOf('sizes')" :key="id" :value="id">{{ o[lang.code] }}</option></select></label>
+            <label class="inline">{{ t('sc.camera') }}<select :value="x.camera" @change="shot(x.id, { camera: $event.target.value })"><option v-for="(o, id) in optsOf('moves')" :key="id" :value="id">{{ o[lang.code] }}</option></select></label>
+            <label class="inline">{{ t('cam.lens') }}<select :value="x.lens || 'auto'" @change="shot(x.id, { lens: $event.target.value })"><option v-for="(o, id) in optsOf('lenses')" :key="id" :value="id">{{ o[lang.code] }}</option></select></label>
+            <label class="inline">{{ t('cam.angle') }}<select :value="x.angle || 'eye level'" @change="shot(x.id, { angle: $event.target.value })"><option v-for="(o, id) in optsOf('angles')" :key="id" :value="id">{{ o[lang.code] }}</option></select></label>
+            <label class="inline">{{ t('cam.speed') }}<select :value="x.speed || 'normal'" @change="shot(x.id, { speed: $event.target.value })"><option v-for="(o, id) in optsOf('speeds')" :key="id" :value="id">{{ o[lang.code] }}</option></select></label>
             <span class="spacer"></span>
             <button class="link" :title="t('sc.up')" @click="act('move_shot', x.id, -1)">▲</button>
             <button class="link" :title="t('sc.down')" @click="act('move_shot', x.id, 1)">▼</button>

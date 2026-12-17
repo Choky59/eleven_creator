@@ -8,13 +8,7 @@ import os
 from . import eleven, models
 from .project import Project
 
-SIZE_WORDS = {
-    "extreme wide": "extreme wide shot, tiny figures in a vast space", "wide": "wide shot, full body and surroundings",
-    "medium": "medium shot from the waist up", "medium close-up": "medium close-up, head and shoulders",
-    "close-up": "close-up on the face", "extreme close-up": "extreme close-up on a detail",
-    "insert": "insert shot of an object", "over the shoulder": "over-the-shoulder shot",
-    "aerial": "aerial view from high above", "point of view": "point-of-view shot",
-}
+SIZE_WORDS = {k: v["prompt"] for k, v in models.SIZES.items()}
 
 SHEET = {
     "character": ("Character reference sheet of the same person in a 2x2 grid: front view full body, three-quarter "
@@ -137,7 +131,8 @@ def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | N
     """The start picture's prompt and references. `prev` is the picture this shot cuts from (continuity_source);
     it goes first, with words for the kind of cut."""
     text = (prompt or shot["image_prompt"]).strip().rstrip(".")
-    parts = [f"{SIZE_WORDS.get(shot['size'], shot['size'])}. {text}."]
+    cam = camera_words(shot)
+    parts = [f"{SIZE_WORDS.get(shot['size'], shot['size'])}{', ' + cam if cam else ''}. {text}."]
     refs: list[dict] = []
     names = []
     if prev:
@@ -178,6 +173,7 @@ def shot_end_image(p: Project, shot: dict, start: dict) -> tuple[str, list[dict]
              f"frame.",
              f"By now: {end or (shot.get('motion_prompt') or shot.get('action') or '').strip().rstrip('.')}.",
              f"Camera: {move} Show the framing where that move ends." if move else "",
+             f"Same lens and angle: {camera_words(shot)}." if camera_words(shot) else "",
              "Keep the same characters with the same faces, hair and clothes, the same place, light, time of day and "
              "art style as reference 1. Only the camera position and what the action changed are different.",
              "No text, no letters, no watermark."]
@@ -210,15 +206,14 @@ def image_body(p: Project, model: str, prompt: str, refs: list[dict], seed: int,
     return body
 
 
-CAMERA_WORDS = {
-    "static": "The camera stays still.", "slow push in": "The camera slowly pushes in.",
-    "pull out": "The camera slowly pulls back.", "pan left": "The camera pans left.",
-    "pan right": "The camera pans right.", "tilt up": "The camera tilts up.", "tilt down": "The camera tilts down.",
-    "tracking": "The camera tracks alongside the subject.", "handheld": "Subtle handheld camera movement.",
-    "orbit": "The camera orbits slowly around the subject.", "crane up": "The camera cranes up.",
-    "crane down": "The camera cranes down.", "dolly zoom": "Dolly zoom: the background stretches while the subject "
-                                                          "stays the same size.",
-}
+CAMERA_WORDS = {k: v["prompt"] for k, v in models.MOVES.items()}
+
+
+def camera_words(shot: dict) -> str:
+    """Lens and angle, for the pictures (empty when left on auto / eye level)."""
+    lens = models.LENSES.get(shot.get("lens") or "auto", {}).get("prompt", "")
+    angle = models.ANGLES.get(shot.get("angle") or "eye level", {}).get("prompt", "")
+    return ", ".join(x for x in (angle, lens) if x)
 
 
 WHIP_IN = "The clip opens on a fast whip pan with heavy motion blur that settles into the shot."
@@ -230,6 +225,7 @@ def shot_motion(p: Project, shot: dict) -> str:
     parts = [WHIP_IN if cut_of(shot) == "whip" else "",
              (shot.get("motion_prompt") or shot.get("action") or "").strip().rstrip(".") + ".",
              CAMERA_WORDS.get(shot.get("camera"), ""),
+             models.SPEEDS.get(shot.get("speed") or "normal", {}).get("prompt", ""),
              "The clip ends exactly on the last frame given." if shot.get("end_frame") else "",
              "Keep the exact art style, rendering and colors of the first frame for the whole clip: if it is an "
              "illustration or animation, it stays one; never turn it into live action or another style.",

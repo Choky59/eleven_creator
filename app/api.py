@@ -448,7 +448,7 @@ class Api:
         return self._view()
 
     SHOT_KEYS = {"duration", "size", "camera", "action", "cast", "image_prompt", "motion_prompt", "dialogue", "sfx",
-                 "continue_prev", "follows", "cut", "end_prompt", "video_model",
+                 "continue_prev", "follows", "cut", "end_prompt", "lens", "angle", "speed", "video_model",
                  "audio"}
     SCENE_KEYS = {"title", "summary", "ambience", "music"}
 
