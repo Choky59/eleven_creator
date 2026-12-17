@@ -1,7 +1,8 @@
 <script setup>
 // Step 1: the idea in plain words, length, shape, dialogue language and the look. Saves as you type.
 import { computed, reactive, ref, watch } from 'vue'
-import { act, call, mediaUrl, runJob, store } from '../api'
+import { act, call, mediaUrl, okToSpend, priceOf, runJob, store, visibleTakes, defaultImageModel } from '../api'
+import TakeCard from '../components/TakeCard.vue'
 import { lang, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import Optimize from '../components/Optimize.vue'
@@ -22,7 +23,19 @@ function save(fields) {
     if (r) saved.value = true
   }, 500)
 }
-function setLook(id) { save({ look: id, style_prompt: cat.value.looks[id] }) }
+function setLook(id) { save({ look: id, sublook: null, style_prompt: cat.value.looks[id] }) }
+function setSub(s) { save({ sublook: s ? s.id : null, style_prompt: s ? s.prompt : cat.value.looks[form.look] }) }
+const subs = computed(() => cat.value.sublooks?.[form.look] || [])
+const preview = (name) => `${import.meta.env.BASE_URL}looks/${name}.jpg`
+const noPic = ref({})
+const subName = (s) => (lang.code === 'es' ? s.es : s.en)
+// style reference proposals made from the idea + look
+const proposals = computed(() => visibleTakes('style', 'film', 'image'))
+const maker = computed(() => (defaultImageModel('final') === 'chatgpt-image' ? 'ChatGPT' : 'ElevenLabs'))
+function makeRefs() {
+  const each = priceOf('image', { model: defaultImageModel('final') })
+  if (okToSpend(each != null ? each * 3 : null, t)) act('generate_style_refs', 3)
+}
 
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 300, 600]
 const fmt = (s) => (s < 60 ? t('seconds', { n: s }) : t('minutes', { n: +(s / 60).toFixed(1) }))
@@ -85,15 +98,32 @@ const refs = computed(() => p.value.idea.style_refs || [])
       <div class="panel-title"><h3>{{ t('i.look') }}</h3><span class="small muted">{{ t('i.look.sub') }}</span></div>
       <div class="looks">
         <button v-for="(prompt, id) in cat.looks" :key="id" class="look" :class="{ on: form.look === id }" @click="setLook(id)">
-          <span class="sw" :style="{ background: SWATCH[id] }"></span>
+          <img v-if="!noPic[id]" class="sw" :src="preview(id)" alt="" @error="noPic[id] = true" />
+          <span v-else class="sw" :style="{ background: SWATCH[id] }"></span>
           <b>{{ t('look.' + id) }}</b>
         </button>
+      </div>
+      <div v-if="subs.length" class="subs">
+        <div class="small muted">{{ t('i.sub.title', { look: t('look.' + form.look) }) }}</div>
+        <div class="looks">
+          <button class="look" :class="{ on: !form.sublook }" @click="setSub(null)">
+            <img v-if="!noPic[form.look]" class="sw" :src="preview(form.look)" alt="" @error="noPic[form.look] = true" />
+            <span v-else class="sw" :style="{ background: SWATCH[form.look] }"></span>
+            <b>{{ t('i.sub.base') }}</b>
+          </button>
+          <button v-for="s in subs" :key="s.id" class="look" :class="{ on: form.sublook === s.id }" @click="setSub(s)">
+            <img v-if="!noPic[form.look + '-' + s.id]" class="sw" :src="preview(form.look + '-' + s.id)" alt="" @error="noPic[form.look + '-' + s.id] = true" />
+            <span v-else class="sw" :style="{ background: SWATCH[form.look] }"></span>
+            <b>{{ subName(s) }}</b>
+          </button>
+        </div>
       </div>
     </div>
 
     <div class="card">
       <div class="panel-title"><h3>{{ t('i.refs') }}</h3><span class="spacer"></span>
         <button class="btn" @click="addRefs">+ {{ t('i.refs.add') }}</button>
+        <button class="btn" :disabled="!form.text" :title="form.text ? '' : t('i.refs.needidea')" @click="makeRefs">✨ {{ t('i.refs.make', { who: maker }) }}</button>
         <button class="btn primary" :disabled="!refs.length || store.job.running" @click="runJob('write_style_bible', lang.code)">✨ {{ t('i.refs.write') }}</button>
       </div>
       <p class="small muted">{{ t('i.refs.sub') }}</p>
@@ -104,6 +134,10 @@ const refs = computed(() => p.value.idea.style_refs || [])
         </div>
       </div>
       <div v-else class="small muted">{{ t('i.refs.none') }}</div>
+      <template v-if="proposals.length">
+        <div class="small muted props-title">{{ t('i.refs.props') }}</div>
+        <div class="props"><TakeCard v-for="tk in proposals" :key="tk.id" :take="tk" small /></div>
+      </template>
     </div>
 
     <div class="card">
@@ -131,9 +165,13 @@ textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.5; }
 .aspect.on .box { color: var(--accent); }
 select { width: 100%; }
 .looks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.subs { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
+.subs .looks { grid-template-columns: repeat(5, 1fr); }
+.props-title { margin: 12px 0 6px; }
+.props { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .look { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; color: var(--text); }
 .look.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.sw { aspect-ratio: 16 / 9; border-radius: 6px; display: block; }
+.sw { aspect-ratio: 16 / 9; border-radius: 6px; display: block; width: 100%; object-fit: cover; }
 .refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .ref { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); aspect-ratio: 4 / 3; background: var(--bg); }
 .ref img { width: 100%; height: 100%; object-fit: cover; display: block; }

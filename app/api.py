@@ -19,7 +19,7 @@ from .project import PROJECTS, Project, list_projects, new_id, slug
 from .resolve import client as resolve
 
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
-IDEA_KEYS = {"text", "duration", "aspect", "language", "look", "style_prompt", "notes", "title"}
+IDEA_KEYS = {"text", "duration", "aspect", "language", "look", "sublook", "style_prompt", "notes", "title"}
 
 
 def safe(fn):
@@ -281,8 +281,14 @@ class Api:
             for k, v in (idea or {}).items():
                 if k in IDEA_KEYS:
                     p.data["idea"][k] = v
-            if "look" in (idea or {}) and "style_prompt" not in idea and idea["look"] in models.LOOKS:
-                p.data["idea"]["style_prompt"] = models.LOOKS[idea["look"]]
+            idea = idea or {}
+            if "look" in idea and "sublook" not in idea:
+                p.data["idea"]["sublook"] = None  # a new look starts without a variation
+            if ("look" in idea or "sublook" in idea) and "style_prompt" not in idea:
+                d = p.data["idea"]
+                sub = models.sublook(d.get("look"), d.get("sublook"))
+                if sub or d.get("look") in models.LOOKS:
+                    d["style_prompt"] = sub["prompt"] if sub else models.LOOKS[d["look"]]
             d = p.data["idea"]
             d["duration"] = max(10, min(600, int(d.get("duration") or 30)))
             if d.get("aspect") not in models.ASPECTS:
@@ -319,8 +325,37 @@ class Api:
     def remove_style_ref(self, rid: str) -> dict:
         p = self._p()
         with p.lock:
-            p.data["idea"]["style_refs"] = [r for r in p.data["idea"].get("style_refs", []) if r["id"] != rid]
+            refs = p.data["idea"].get("style_refs", [])
+            for r in refs:
+                if r["id"] == rid and r.get("take") in p.data["takes"]:
+                    p.data["takes"][r["take"]]["verdict"] = None
+            p.data["idea"]["style_refs"] = [r for r in refs if r["id"] != rid]
             p.save()
+        return self._view()
+
+    STYLE_SHOTS = [
+        "An establishing wide shot of the main place where this story happens",
+        "A close portrait of the main character of this story, showing their face and clothes",
+        "The most emotional moment of this story, a medium shot",
+        "A detail shot of an important object or texture from this story",
+    ]
+
+    @safe
+    def generate_style_refs(self, count: int = 3, model: str | None = None) -> dict:
+        """Style reference pictures made from the idea + the chosen look (ChatGPT by default). Keep the ones you
+        like with ✓: they become style references for every picture of the film."""
+        p = self._p()
+        idea = p.data["idea"]
+        if not (idea.get("text") or "").strip():
+            return {"error": "Write the idea first: the references show your story in the chosen look."}
+        model = self._image_model(model, "final")
+        self._need_for(model)
+        style = idea.get("style_prompt") or models.LOOKS.get(idea.get("look"), "")
+        stage = models.IMAGE_MODELS[model]["stage"]
+        for what in self.STYLE_SHOTS[: max(1, min(4, int(count)))]:
+            prompt = (f"{what}: {idea['text'].strip()}\nLook: {style}.\nThis picture is a style reference for the "
+                      "whole film: make the light, color, texture and lens of that look very clear. No text.")
+            self._image_take(p, {"type": "style", "id": "film"}, prompt, [], model, stage, "styleref")
         return self._view()
 
     @safe
@@ -693,6 +728,16 @@ class Api:
                 slot = (p.shot(tgt["id"]), "video")
             elif tgt["type"] == "cast" and t["kind"] == "image":
                 slot = (p.card(tgt["id"]), "sheet")
+            elif tgt["type"] == "style":
+                # several style references can be kept at once: each approved one joins the film's style refs
+                refs = p.data["idea"].setdefault("style_refs", [])
+                refs[:] = [r for r in refs if r.get("take") != tid]
+                if verdict == "approved":
+                    refs.append({"id": "sr_" + tid, "file": t["file"], "name": "ChatGPT" if
+                                 models.provider(t.get("model")) == "chatgpt" else "ElevenLabs", "take": tid})
+                t["verdict"] = verdict
+                p.save()
+                return self._view()
             elif t["kind"] in ("dialogue", "sfx", "music", "tts"):
                 slot = (p.data.setdefault("sound", {}).setdefault(f"{tgt['type']}:{tgt['id']}", {}),
                         t.get("label") or t["kind"])

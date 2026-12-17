@@ -188,3 +188,30 @@ def test_optimize(a, monkeypatch):
     assert "Write it in English" in seen["text"] and "Tomás: old keeper" in seen["text"]
     r = a.optimize_text("line", "hola", "shot", shot["id"], "es")
     assert "(the film's language)" in seen["text"]
+
+
+def test_sublook_and_style_refs(a, fake, monkeypatch):
+    from app import chatgpt, models
+    a.set_idea({"look": "anime", "sublook": "retro"})
+    assert a._project.data["idea"]["style_prompt"] == models.sublook("anime", "retro")["prompt"]
+    a.set_idea({"look": "noir"})  # a new look drops the variation
+    assert a._project.data["idea"]["sublook"] is None and a._project.data["idea"]["style_prompt"] == models.LOOKS["noir"]
+
+    monkeypatch.setattr(chatgpt, "status", lambda refresh=False: {"ok": True})
+    asked = []
+
+    def fake_generate(prompt, aspect, refs, dest):
+        asked.append(prompt)
+        with open(dest, "wb") as f:
+            f.write(b"PNG")
+    monkeypatch.setattr(chatgpt, "generate", fake_generate)
+    a.generate_style_refs(3)
+    takes = a._project.takes_for("style", "film", "image")
+    wait(lambda: len(takes) == 3 and all(t["status"] == "ready" for t in takes))
+    assert "A keeper finds a bottle." in asked[0] and models.LOOKS["noir"] in asked[0]
+    a.set_verdict(takes[0]["id"], "approved")
+    a.set_verdict(takes[1]["id"], "approved")  # several can be kept
+    refs = a._project.data["idea"]["style_refs"]
+    assert [r["take"] for r in refs] == [takes[0]["id"], takes[1]["id"]]
+    a.remove_style_ref(refs[0]["id"])
+    assert takes[0]["verdict"] is None and len(a._project.data["idea"]["style_refs"]) == 1

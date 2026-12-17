@@ -69,9 +69,109 @@ LANGUAGES = {"en": "English", "es": "Spanish", "pt": "Portuguese", "fr": "French
              "it": "Italian", "ja": "Japanese"}
 
 
+# Variations inside each look. "prompt" replaces the look's style line; "en"/"es" are the button names.
+# "subject" (optional) is what the preview picture shows when the person on a street would not fit the look.
+SUBLOOKS = {
+    "cinematic": [
+        {"id": "epic", "en": "Epic adventure", "es": "Aventura épica",
+         "prompt": "epic cinematic film still, anamorphic widescreen, golden hour backlight, vast scale, atmospheric haze, "
+                   "rich warm color grade, fine film grain"},
+        {"id": "thriller", "en": "Thriller", "es": "Suspenso",
+         "prompt": "tense thriller film still, cool desaturated teal grade, hard side light, deep shadows, 35mm lens, "
+                   "subtle grain, unsettling stillness"},
+        {"id": "romance", "en": "Romance", "es": "Romance",
+         "prompt": "romantic drama film still, soft warm light, gentle bloom and halation, pastel tones, 85mm lens, "
+                   "creamy shallow depth of field"},
+        {"id": "scifi", "en": "Neon sci-fi", "es": "Ciencia ficción neón",
+         "prompt": "neon science fiction film still, night city, magenta and cyan neon light, wet reflective streets, "
+                   "light rain, anamorphic flares, high contrast"},
+    ],
+    "anime": [
+        {"id": "painted", "en": "Hand-painted classic", "es": "Clásico pintado a mano",
+         "prompt": "hand-drawn anime feature film frame, lush watercolor painted backgrounds, soft natural light, "
+                   "gentle warm colors, detailed nature, nostalgic calm mood"},
+        {"id": "action", "en": "Modern action", "es": "Acción moderna",
+         "prompt": "modern action anime frame, dynamic low camera angle, crisp line art, high contrast cel shading, "
+                   "glowing effects, saturated colors, speed and energy"},
+        {"id": "pastel", "en": "Soft pastel", "es": "Pastel suave",
+         "prompt": "soft pastel anime frame, delicate thin line art, light airy colors, sparkles and bloom, "
+                   "dreamy gentle lighting, romantic slice of life mood"},
+        {"id": "retro", "en": "Retro 90s", "es": "Retro de los 90",
+         "prompt": "1990s retro anime cel frame, hand-painted cels, slightly muted colors, film grain and soft VHS "
+                   "blur, bold shadows, vintage broadcast look"},
+    ],
+    "pixar": [
+        {"id": "family", "en": "Family feature", "es": "Película familiar",
+         "prompt": "3D animated family feature film frame, stylized characters with big expressive eyes, soft global "
+                   "illumination, rich saturated colors, subsurface skin, warm friendly mood"},
+        {"id": "clay", "en": "Stop-motion clay", "es": "Plastilina stop-motion",
+         "prompt": "stop-motion claymation frame, handmade clay characters with visible fingerprints, miniature "
+                   "practical sets, soft studio lighting, tactile felt and wood textures"},
+        {"id": "toy", "en": "Toy and vinyl", "es": "Juguete y vinilo",
+         "prompt": "3D render of a stylized vinyl toy world, glossy plastic materials, rounded simple shapes, bright "
+                   "candy colors, soft studio light, miniature tilt-shift look"},
+        {"id": "painterly", "en": "Painterly 3D", "es": "3D pictórico",
+         "prompt": "painterly stylized 3D animation frame, visible brushstroke textures, illustrated lighting, "
+                   "graphic shapes, rich storybook colors"},
+    ],
+    "documentary": [
+        {"id": "verite", "en": "Handheld vérité", "es": "Cámara en mano",
+         "prompt": "observational documentary frame, handheld 24mm lens, available light, true to life colors, "
+                   "candid unposed moment, slight grain"},
+        {"id": "nature", "en": "Nature and wildlife", "es": "Naturaleza",
+         "prompt": "nature documentary frame, long telephoto lens, soft natural light, crisp detail, rich greens and "
+                   "earth tones, calm majestic mood",
+         "subject": "a red fox standing in a misty meadow at sunrise"},
+        {"id": "archival", "en": "Archival 16mm", "es": "Archivo en 16mm",
+         "prompt": "archival 16mm film documentary frame, faded warm colors, heavy grain, gate weave, soft focus "
+                   "edges, 1970s home movie feeling"},
+        {"id": "interview", "en": "Clean interview", "es": "Entrevista limpia",
+         "prompt": "documentary interview frame, soft key light from one side, clean softly blurred background, "
+                   "50mm lens, natural skin tones, calm and honest",
+         "subject": "a middle-aged woman sitting in a warm workshop, speaking to someone just off camera"},
+    ],
+    "noir": [
+        {"id": "classic", "en": "Classic 1940s", "es": "Clásico de los 40",
+         "prompt": "classic 1940s black and white film noir frame, hard key light, deep shadows, venetian blind "
+                   "light patterns, cigarette smoke, high contrast"},
+        {"id": "neo", "en": "Neo-noir color", "es": "Neo-noir a color",
+         "prompt": "neo-noir film frame, saturated red and blue neon light in darkness, rain-slicked streets, hard "
+                   "shadows, moody night, cinematic contrast"},
+        {"id": "rain", "en": "Rainy detective", "es": "Detective bajo la lluvia",
+         "prompt": "black and white noir frame, heavy rain under a lone street lamp, wet cobblestones, long shadows, "
+                   "silhouettes, fog, mystery"},
+        {"id": "ink", "en": "Graphic novel ink", "es": "Novela gráfica",
+         "prompt": "graphic novel noir frame, stark black ink and white with one red accent color, bold flat shadows, "
+                   "high contrast comic illustration"},
+    ],
+    "commercial": [
+        {"id": "luxury", "en": "Luxury product", "es": "Producto de lujo",
+         "prompt": "luxury product commercial, dark glossy background, elegant rim lighting, reflections, deep "
+                   "blacks with gold highlights, macro detail",
+         "subject": "an elegant wristwatch on a black stone surface"},
+        {"id": "lifestyle", "en": "Bright lifestyle", "es": "Estilo de vida",
+         "prompt": "bright lifestyle commercial, natural daylight, airy and warm, real happy moments, soft "
+                   "highlights, clean fresh colors"},
+        {"id": "tech", "en": "Clean tech", "es": "Tecnología limpia",
+         "prompt": "minimal tech commercial, clean white seamless background, precise soft shadows, cool blue "
+                   "accents, crisp sharp detail, modern and simple",
+         "subject": "a pair of white wireless earbuds and their open case"},
+        {"id": "food", "en": "Food", "es": "Comida",
+         "prompt": "food commercial, close macro shot, warm side light, visible steam, rich appetizing colors, "
+                   "shallow depth of field, rustic wooden table",
+         "subject": "a steaming cup of coffee and a fresh croissant"},
+    ],
+}
+PREVIEW_SUBJECT = "a young woman with a red scarf standing on a city street at dusk, a lit café behind her"
+
+
+def sublook(look: str, sub: str | None) -> dict | None:
+    return next((s for s in SUBLOOKS.get(look, []) if s["id"] == sub), None)
+
+
 def catalog() -> dict:
     return {"image": IMAGE_MODELS, "video": VIDEO_MODELS, "lipsync": LIPSYNC_MODELS, "templates": TEMPLATES,
-            "looks": LOOKS, "aspects": ASPECTS, "languages": LANGUAGES}
+            "looks": LOOKS, "sublooks": SUBLOOKS, "aspects": ASPECTS, "languages": LANGUAGES}
 
 
 def default_model(kind: str, stage: str) -> str:
