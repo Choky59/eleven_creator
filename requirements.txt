@@ -1,0 +1,9 @@
+pywebview>=6.2,<7
+bottle>=0.13
+anthropic>=2.21,<3
+pydantic>=2.10,<3
+numpy>=2.0
+pillow>=11
+PyYAML>=6
+pytest>=8
+requests

@@ -1,0 +1,15 @@
+name: Vertical social, 1080x1920 at 30 fps
+description: >
+  Reels / Shorts / TikTok style delivery: 9:16, H.264 yuv420p at a constant 30 fps, AAC 48 kHz stereo,
+  -14 LUFS with true peak under -1 dBTP.
+
+format:
+  video: {codec: h264, width: 1080, height: 1920, pix_fmt: yuv420p, fps: 30, cfr: true}
+  audio: {codec: aac, sample_rate: 48000, channels: 2}
+
+loudness: {integrated_lufs: -14, tolerance_lu: 1.0, max_true_peak_dbtp: -1.0}
+clipping: {max_events: 0}
+silence: {threshold_db: -60, max_seconds: 1.0}
+black: {max_seconds: 0.5}
+bars: {max_fraction: 0.02}
+freeze: {max_seconds: 1.0}

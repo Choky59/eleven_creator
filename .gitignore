@@ -1,0 +1,8 @@
+.venv/
+node_modules/
+ui/dist/
+projects/
+config.local.json
+tests/_media/
+__pycache__/
+*.pyc
