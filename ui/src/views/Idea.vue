@@ -26,6 +26,11 @@ function save(fields) {
 function setLook(id) { save({ look: id, sublook: null, style_prompt: cat.value.looks[id] }) }
 function setSub(s) { save({ sublook: s ? s.id : null, style_prompt: s ? s.prompt : cat.value.looks[form.look] }) }
 const subs = computed(() => cat.value.sublooks?.[form.look] || [])
+const subQuery = ref('')
+const shownSubs = computed(() => {
+  const q = subQuery.value.trim().toLowerCase()
+  return q ? subs.value.filter(s => (s.en + ' ' + s.es + ' ' + s.prompt).toLowerCase().includes(q)) : subs.value
+})
 const preview = (name) => `${import.meta.env.BASE_URL}looks/${name}.jpg`
 const noPic = ref({})
 const subName = (s) => (lang.code === 'es' ? s.es : s.en)
@@ -104,19 +109,23 @@ const refs = computed(() => p.value.idea.style_refs || [])
         </button>
       </div>
       <div v-if="subs.length" class="subs">
-        <div class="small muted">{{ t('i.sub.title', { look: t('look.' + form.look) }) }}</div>
+        <div class="subs-head">
+          <span class="small muted">{{ t('i.sub.title', { look: t('look.' + form.look) }) }} · {{ subs.length }}</span>
+          <input v-model="subQuery" class="subs-search" :placeholder="t('i.sub.search')" />
+        </div>
         <div class="looks">
-          <button class="look" :class="{ on: !form.sublook }" @click="setSub(null)">
+          <button v-if="!subQuery" class="look" :class="{ on: !form.sublook }" @click="setSub(null)">
             <img v-if="!noPic[form.look]" class="sw" :src="preview(form.look)" alt="" @error="noPic[form.look] = true" />
             <span v-else class="sw" :style="{ background: SWATCH[form.look] }"></span>
             <b>{{ t('i.sub.base') }}</b>
           </button>
-          <button v-for="s in subs" :key="s.id" class="look" :class="{ on: form.sublook === s.id }" @click="setSub(s)">
-            <img v-if="!noPic[form.look + '-' + s.id]" class="sw" :src="preview(form.look + '-' + s.id)" alt="" @error="noPic[form.look + '-' + s.id] = true" />
+          <button v-for="s in shownSubs" :key="s.id" class="look" :class="{ on: form.sublook === s.id }" @click="setSub(s)">
+            <img v-if="!noPic[form.look + '-' + s.id]" loading="lazy" class="sw" :src="preview(form.look + '-' + s.id)" alt="" @error="noPic[form.look + '-' + s.id] = true" />
             <span v-else class="sw" :style="{ background: SWATCH[form.look] }"></span>
             <b>{{ subName(s) }}</b>
           </button>
         </div>
+        <div v-if="!shownSubs.length" class="small muted">{{ t('i.sub.none') }}</div>
       </div>
     </div>
 
@@ -166,7 +175,11 @@ textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.5; }
 select { width: 100%; }
 .looks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
 .subs { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
-.subs .looks { grid-template-columns: repeat(5, 1fr); }
+.subs .looks { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; max-height: 470px; overflow-y: auto; padding: 2px; }
+.subs .look { padding: 6px; gap: 6px; }
+.subs .look b { font-size: 12.5px; line-height: 1.25; }
+.subs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.subs-search { width: 240px; }
 .props-title { margin: 12px 0 6px; }
 .props { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .look { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; color: var(--text); }

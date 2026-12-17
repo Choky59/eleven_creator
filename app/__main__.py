@@ -26,6 +26,13 @@ def make_app() -> bottle.Bottle:
     def media(path):
         return bottle.static_file(path, root=PROJECTS)
 
+    @app.route("/looks/<path:path>")
+    def looks(path):
+        # Straight from ui/public, so previews made after the last build show up without rebuilding.
+        r = bottle.static_file(path, root=os.path.join(ROOT, "ui", "public", "looks"))
+        r.set_header("Cache-Control", "no-cache")
+        return r
+
     @app.route("/")
     def index():
         return bottle.static_file("index.html", root=UI)
