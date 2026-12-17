@@ -28,10 +28,10 @@ VIDEO_MODELS = {
     "veo-3.1-generate-001": {"label": "Veo", "stage": "final", "res": "1080p", "durations": [4, 6, 8],
                              "end_frame": True, "negative": True, "subject_refs": True,
                              "about": "Best motion and faces. Use it for the final take."},
-    "bytedance-seedance-v2-fast": {"label": "Seedance fast", "stage": "draft", "res": "480p",
+    "bytedance-seedance-v2-fast": {"family": "bytedance", "label": "Seedance fast", "stage": "draft", "res": "480p",
                                    "durations": [4, 5, 6, 8, 10], "end_frame": True, "negative": False,
                                    "subject_refs": False, "about": "The cheapest way to see a shot move."},
-    "bytedance-seedance-v2.5": {"no_seed": True, "label": "Seedance", "stage": "final", "res": "1080p", "durations": [4, 5, 6, 8, 10],
+    "bytedance-seedance-v2.5": {"family": "bytedance", "no_seed": True, "label": "Seedance", "stage": "final", "res": "1080p", "durations": [4, 5, 6, 8, 10],
                                "end_frame": True, "negative": False, "subject_refs": False,
                                "about": "Long, steady camera moves at 1080p."},
 }
@@ -371,10 +371,19 @@ def catalog() -> dict:
             "angles": ANGLES, "moves": MOVES, "speeds": SPEEDS, "aspects": ASPECTS, "languages": LANGUAGES}
 
 
-def default_model(kind: str, stage: str) -> str:
-    """The first ElevenLabs model for that stage (ChatGPT, when it is ready, is chosen in the API)."""
+def default_model(kind: str, stage: str, blocked: list[str] | None = None) -> str:
+    """The first ElevenLabs model for that stage that the account can use (ChatGPT is chosen in the API)."""
     table = IMAGE_MODELS if kind == "image" else VIDEO_MODELS
-    return next(k for k, v in table.items() if v["stage"] == stage and v.get("provider") != "chatgpt")
+    return next(k for k, v in table.items() if v["stage"] == stage and v.get("provider") != "chatgpt"
+                and v.get("family") not in (blocked or []))
+
+
+def usable_video(model: str | None, stage: str, blocked: list[str]) -> str:
+    """The model to use: the one asked for, unless the account cannot use its family."""
+    m = VIDEO_MODELS.get(model or "")
+    if m and m.get("family") not in blocked:
+        return model
+    return default_model("video", (m or {}).get("stage") or stage, blocked)
 
 
 def provider(model: str | None) -> str:

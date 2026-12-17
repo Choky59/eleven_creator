@@ -1,6 +1,6 @@
 <script setup>
 // Step 5: each chosen frame becomes a video. Cheap draft first; a kept draft gets the final render.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { shotStart, act, mediaUrl, okToSpend, priceOf, shotsOf, store, sumPrices, visibleTakes } from '../api'
 import { num, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
@@ -11,9 +11,15 @@ import Animatic from '../components/Animatic.vue'
 
 const p = computed(() => store.project)
 const cat = computed(() => store.init.catalog)
-const ids = (stage) => Object.keys(cat.value.video).filter((k) => cat.value.video[k].stage === stage)
+// models the ElevenLabs account cannot use (ByteDance until support enables it) are left out
+const ids = (stage) => Object.keys(cat.value.video).filter((k) => cat.value.video[k].stage === stage
+  && !(p.value.blocked || []).includes(cat.value.video[k].family))
 const draftModel = ref(ids('draft')[0])
 const finalModel = ref(ids('final')[0])
+watch(() => p.value.blocked, () => {
+  if (!ids('draft').includes(draftModel.value)) draftModel.value = ids('draft')[0]
+  if (!ids('final').includes(finalModel.value)) finalModel.value = ids('final')[0]
+}, { deep: true })
 const box = ref(null)
 const shots = computed(() => shotsOf())
 const vids = (s) => visibleTakes('shot', s.id, 'video')

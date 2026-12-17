@@ -20,6 +20,16 @@ def load() -> dict:
     return {}
 
 
+def blocked() -> list[str]:
+    """Model families the ElevenLabs account cannot use (e.g. 'bytedance' until support turns it on)."""
+    return load().get("blocked_families", [])
+
+
+def block_family(name: str) -> None:
+    if name not in blocked():
+        save({"blocked_families": blocked() + [name]})
+
+
 def save(data: dict) -> dict:
     with _lock:
         cur = load()

@@ -328,3 +328,17 @@ def test_continuity_check(a, fake, monkeypatch):
     checks = [a._project.data["takes"][pick(s1, x)["id"]].get("check") for x in ("frame", "end")]
     assert sum(not c["ok"] for c in checks) == 1 and len(seen) == 3
     assert "error" in a.check_storyboard("en")
+
+
+def test_bytedance_blocked(a, monkeypatch, tmp_path):
+    """When the account has ByteDance turned off, the error says so, Seedance is remembered as blocked and every
+    video (new, batch or retried) goes to Veo instead."""
+    from app import eleven, models, settings
+    monkeypatch.setattr(settings, "FILE", str(tmp_path / "config.json"))
+    msg = eleven._readable(403, b'{"detail":{"message":"ByteDance models are disabled by default and require '
+                                b'explicit approval before use."}}')
+    assert "Veo" in msg and settings.blocked() == ["bytedance"]
+    assert models.usable_video("bytedance-seedance-v2-fast", "draft", ["bytedance"]) == "veo-3.1-fast-generate-001"
+    assert models.usable_video("bytedance-seedance-v2.5", "final", ["bytedance"]) == "veo-3.1-generate-001"
+    assert models.usable_video("bytedance-seedance-v2-fast", "draft", []) == "bytedance-seedance-v2-fast"
+    assert a._view()["blocked"] == ["bytedance"]

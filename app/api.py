@@ -229,6 +229,7 @@ class Api:
         d["media"] = f"/media/{p.name}/"
         d["claude_usd"] = round(claude.cost(d.get("usage") or {}), 2)
         d["prices"] = settings.load().get("prices", {})
+        d["blocked"] = settings.blocked()
         return d
 
     @safe
@@ -1020,7 +1021,9 @@ class Api:
             return {"error": "Approve a storyboard frame for this shot first."}
         if not model and isinstance(shot.get("video_model"), dict):
             model = shot["video_model"].get(stage)
-        model = model or settings.load().get(f"video_{stage}") or models.default_model("video", stage)
+        if any("ByteDance models are disabled" in (t.get("error") or "") for t in p.data["takes"].values()):
+            settings.block_family("bytedance")  # takes that failed before the app learned to remember it
+        model = models.usable_video(model or settings.load().get(f"video_{stage}"), stage, settings.blocked())
         src = p.data["takes"].get(from_take) if from_take else None
         prompt = src["prompt"] if src else prompts.shot_motion(p, shot)
         end_t = p.data["takes"].get(shot.get("end_frame") or "")

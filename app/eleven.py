@@ -70,6 +70,10 @@ def _readable(status: int, body: bytes) -> str:
             detail = str(det)[:300]
     except (ValueError, AttributeError):
         detail = body[:200].decode("utf-8", "replace")
+    if "bytedance models are disabled" in detail.lower():
+        settings.block_family("bytedance")
+        return ("Your ElevenLabs account does not have the ByteDance (Seedance) models turned on. The app now uses "
+                "Veo instead: press Try again. To use Seedance, ask ElevenLabs support to enable it for your account.")
     if status == 401:
         return ("ElevenLabs did not accept the key, or the key is not allowed to use this feature. "
                 "Check its permissions at elevenlabs.io → Developers → API keys.")
