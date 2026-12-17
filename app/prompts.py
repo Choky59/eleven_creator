@@ -58,42 +58,49 @@ def style_refs(p: Project, n: int = 2) -> list[dict]:
     return [eleven.ref_inline(os.path.join(p.dir, r["file"])) for r in p.data["idea"].get("style_refs", [])[:n]]
 
 
-def continuity_take(p: Project, shot: dict) -> dict | None:
-    """The frame this shot continues from: the previous shot of the same scene (its approved frame, else its newest
-    ready one). None for the first shot of a scene, or when the shot is marked as a fresh angle (follows = False)."""
+def prev_shot(p: Project, shot: dict) -> dict | None:
+    """The shot just before this one in the film (across scenes); None for the first shot or a fresh start
+    (follows = False)."""
     if shot.get("follows") is False:
         return None
-    try:
-        shots = p.scene_of(shot["id"])["shots"]
-    except StopIteration:
-        return None
+    shots = p.shots()
     i = next((k for k, s in enumerate(shots) if s["id"] == shot["id"]), 0)
-    if i == 0:
+    return shots[i - 1] if i > 0 else None
+
+
+def continuity_take(p: Project, shot: dict, unapproved: bool = False) -> dict | None:
+    """The frame this shot continues from: the picture the user approved for the shot before. With `unapproved`
+    (the automatic whole-storyboard run, where nobody can choose yet) the newest ready one is used instead."""
+    prev = prev_shot(p, shot)
+    if not prev:
         return None
-    prev = shots[i - 1]
     t = p.data["takes"].get(prev.get("frame"))
     if t and t.get("file"):
         return t
+    if not unapproved:
+        return None
     ready = [x for x in p.takes_for("shot", prev["id"], "image") if x.get("status") == "ready" and x.get("file")
              and x.get("verdict") != "rejected"]
     return ready[-1] if ready else None
 
 
-def shot_image(p: Project, shot: dict, prompt: str | None = None) -> tuple[str, list[dict]]:
+def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | None = None) -> tuple[str, list[dict]]:
+    """The picture prompt and references for one shot. `prev` is the take this shot continues from (see
+    continuity_take); its picture goes first, so the story stays the same place, people and look."""
     text = (prompt or shot["image_prompt"]).strip().rstrip(".")
     parts = [f"{SIZE_WORDS.get(shot['size'], shot['size'])}. {text}."]
     refs: list[dict] = []
     names = []
-    prev = continuity_take(p, shot)
     if prev:
         r = take_ref(p, prev)
         if r:
             refs.append(r)
-            parts.append("This shot continues the scene of the first reference image, a moment later: the same "
-                         "place, set, props, lighting and time of day, and the same characters in the same clothes. "
-                         "Anyone who was there is still there unless this description says they left; a close-up "
-                         "may leave them out of frame. Change only the camera angle and what this description "
-                         "says happens.")
+            parts.append("This shot comes right after the first reference image in the same story: keep the same "
+                         "characters with the same faces and clothes, and the same art style. If this description "
+                         "is in the same place, keep the place, set, props, lighting and time of day too, and "
+                         "anyone who was there stays there unless the description says they left (a close-up may "
+                         "leave them out of frame). Change only the camera angle and what this description says "
+                         "happens.")
     for cid in shot.get("cast", []):
         card = next((c for c in p.data["cast"] if c["id"] == cid), None)
         if not card:
@@ -146,12 +153,15 @@ CAMERA_WORDS = {
 
 
 def shot_motion(p: Project, shot: dict) -> str:
+    # The first frame already carries the look. A style line here fights it: an illustrated frame with "film
+    # still, grain" turns into live action within two seconds and the characters become other people.
     parts = [(shot.get("motion_prompt") or shot.get("action") or "").strip().rstrip(".") + ".",
              CAMERA_WORDS.get(shot.get("camera"), ""),
-             "Keep every character and object exactly as they look in the first frame.",
+             "Keep the exact art style, rendering and colors of the first frame for the whole clip: if it is an "
+             "illustration or animation, it stays one; never turn it into live action or another style.",
+             "Every character keeps the same face, hair, body and clothes from the first to the last frame; nobody "
+             "turns into someone else, and nobody vanishes unless the action says they leave.",
              "No text, no subtitles, no watermark."]
-    if look(p):
-        parts.append(f"Style: {look(p)}.")
     return " ".join(x for x in parts if x and x != ".")
 
 

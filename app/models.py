@@ -39,7 +39,9 @@ VIDEO_MODELS = {
 LIPSYNC_MODELS = {"creatify-aurora-2": {"label": "Talking close-up", "about": "A still plus a line of dialogue."}}
 
 NEGATIVE = ("text, subtitles, captions, logos, watermark, film borders, letterbox bars, split screen, collage, "
-            "deformed hands, extra fingers, distorted faces, face changing identity, morphing objects")
+            "deformed hands, extra fingers, distorted faces, face changing identity, morphing objects, a character "
+            "turning into a different person, change of art style, illustration turning photorealistic, people "
+            "disappearing")
 
 TEMPLATES = {
     "short": {"duration": 60, "aspect": "16:9", "look": "cinematic"},
