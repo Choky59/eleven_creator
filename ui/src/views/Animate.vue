@@ -7,6 +7,7 @@ import PageHeader from '../components/PageHeader.vue'
 import Tiles from '../components/Tiles.vue'
 import TakeCard from '../components/TakeCard.vue'
 import Lightbox from '../components/Lightbox.vue'
+import Animatic from '../components/Animatic.vue'
 
 const p = computed(() => store.project)
 const cat = computed(() => store.init.catalog)
@@ -35,11 +36,13 @@ function finals() { if (okToSpend(cost(needFinal.value, finalModel.value), t)) a
 function one(s) { if (okToSpend(priceOf('video', { model: draftModel.value, duration: s.duration }), t)) act('generate_video', s.id, 'draft', draftModel.value, null) }
 function final(s, tk) { if (okToSpend(priceOf('video', { model: finalModel.value, duration: s.duration }), t)) act('generate_video', s.id, 'final', finalModel.value, tk.id) }
 const number = (s) => shots.value.indexOf(s) + 1
+const animatic = ref(false)
 </script>
 
 <template>
   <div class="stack wide">
     <PageHeader :title="t('an.title')" :subtitle="t('an.sub')" />
+      <button class="btn" @click="animatic = true">🎞 {{ t('anim.open') }}</button>
     <div class="card models">
       <label>{{ t('an.drmodel') }}<select v-model="draftModel"><option v-for="id in ids('draft')" :key="id" :value="id">{{ cat.video[id].label }} · {{ cat.video[id].res }}</option></select>
         <span class="small muted">{{ cat.video[draftModel].about }}</span></label>
@@ -76,6 +79,7 @@ const number = (s) => shots.value.indexOf(s) + 1
       </div>
     </div>
     <Lightbox v-if="box" :takes="box.takes" :start="box.start" @close="box = null" />
+    <Animatic v-if="animatic" @close="animatic = false" />
   </div>
 </template>
 

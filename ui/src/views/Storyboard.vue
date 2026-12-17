@@ -10,6 +10,7 @@ import PageHeader from '../components/PageHeader.vue'
 import Tiles from '../components/Tiles.vue'
 import TakeCard from '../components/TakeCard.vue'
 import Lightbox from '../components/Lightbox.vue'
+import Animatic from '../components/Animatic.vue'
 
 const p = computed(() => store.project)
 const cat = computed(() => store.init.catalog)
@@ -86,11 +87,13 @@ function draft(s) { if (okToSpend(one.value != null ? one.value * 2 : null, t)) 
 function hq(s) { if (okToSpend(best.value, t)) act('generate_frames', s.id, 1, bestModel) }
 function endDraft(s) { if (okToSpend(one.value != null ? one.value * 2 : null, t)) act('generate_end', s.id, 2, draftModel.value) }
 const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), start: tk.id } }
+const animatic = ref(false)
 </script>
 
 <template>
   <div class="stack wide">
     <PageHeader :title="t('sb.title')" :subtitle="t('sb.sub')">
+      <button class="btn" @click="animatic = true">🎞 {{ t('anim.open') }}</button>
       <label class="small muted">{{ t('sb.model') }}
         <select v-model="draftModel"><option v-for="(m, id) in cat.image" :key="id" :value="id">{{ m.label }}</option></select></label>
       <button v-if="missing" class="btn primary" @click="all">✨ {{ t('sb.all') }} ({{ missing }}) · {{ est(missing, one) }}</button>
@@ -208,6 +211,7 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
       </template>
     </div>
     <Lightbox v-if="box" :takes="box.takes" :start="box.start" @close="box = null" />
+    <Animatic v-if="animatic" @close="animatic = false" />
   </div>
 </template>
 
