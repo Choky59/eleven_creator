@@ -15,7 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import claude, models
+from . import claude, models, prompts
 from .project import Project, new_id
 
 Size = Literal[tuple(models.SIZES)]
@@ -188,6 +188,74 @@ def fix_prompt(p: Project, take: dict, complaint: str, lang: str) -> tuple[Fixed
                       "was wanted, and rewrite the prompt so the model gets it right: be concrete about the subject, "
                       "pose, framing and placement; say what must not appear only if it keeps appearing. English "
                       "prompt, no style words.", content, FixedPrompt, effort="low", max_tokens=4000)
+
+
+# ---------------------------------------------------------------- continuity supervisor
+
+class Issue(BaseModel):
+    problem: str = Field(description="What breaks continuity, one plain sentence in the interface language, naming "
+                                     "who or what, e.g. 'El Choki is missing: he was center stage in the shot before'.")
+    fix: str = Field(description="English. An instruction for the image model that fixes it, e.g. 'Show El Choki "
+                                 "center stage behind Lu, torn grey jacket'.")
+    severity: Literal["high", "low"] = Field(description="high = a viewer would notice (missing or changed "
+                                                         "character, different place, light or art style); low = a "
+                                                         "small detail.")
+
+
+class Check(BaseModel):
+    ok: bool = Field(description="True when there is no high-severity issue.")
+    summary: str = Field(description="One short sentence in the interface language.")
+    issues: list[Issue]
+
+
+CHECK_SYSTEM = """You are the script supervisor (continuity) of a film made with AI image models. You compare a new
+picture with the scene's continuity bible, the picture it cuts from, the master plate of the set and the character
+sheets, and you list only what breaks continuity:
+- a character who should be in the frame is missing, or someone appears who should not;
+- a face, hair, body, clothes or a wound/damage changed; a prop changed or moved to another hand;
+- the place, the layout of the set, the light, the weather or the time of day changed;
+- the art style or rendering changed (illustration vs photo, colors, grain);
+- text, letters, logos or watermarks in the picture.
+A new camera angle, lens, shot size or framing is NOT a problem: that is the point of a new shot. A character may be
+out of frame in a close-up. Do not invent problems; when it is consistent, say so with no issues."""
+
+
+def check_continuity(p: Project, take: dict, lang: str) -> tuple[Check, dict]:
+    shot = p.shot(take["target"]["id"])
+    scene = p.scene_of(shot["id"])
+    num = next(k for k, s in enumerate(p.shots()) if s["id"] == shot["id"]) + 1
+    end = take.get("label") == "end"
+    names = {c["id"]: c for c in p.data["cast"]}
+    cast = [names[c] for c in shot.get("cast", []) if c in names]
+    text = [f"Interface language: {LANG_NAMES.get(lang, 'English')}.",
+            f"Shot {num}, the {'LAST' if end else 'FIRST'} frame. Cut from the shot before: {prompts.cut_of(shot)}.",
+            f"Action: {shot.get('action', '')}",
+            f"What this picture should show: {(shot.get('end_prompt') if end else shot.get('image_prompt')) or ''}"]
+    if scene:
+        text.append(f"Continuity bible of the scene — setting: {scene.get('setting') or '(none)'}; state: "
+                    f"{scene.get('state') or '(none)'}.")
+    if cast:
+        text.append("Cards in this shot: " + "; ".join(f"{c['kind']} {c['name']}: {c.get('description', '')}"
+                                                       for c in cast))
+    content: list[dict] = [{"type": "text", "text": "\n".join(text)},
+                           {"type": "text", "text": "NEW PICTURE (check this one):"},
+                           claude.image(os.path.join(p.dir, take["file"]), 1024)]
+    src = p.data["takes"].get(take.get("from_take") or "")
+    if src and src.get("file"):
+        content += [{"type": "text", "text": "THE START PICTURE OF THIS SHOT (the last frame must match it):" if end
+                     else "THE PICTURE THIS SHOT CUTS FROM (where the shot before ends):"},
+                    claude.image(os.path.join(p.dir, src["file"]), 768)]
+    plate = prompts.scene_plate(p, scene)
+    if plate:
+        content += [{"type": "text", "text": "MASTER PLATE OF THE SET:"},
+                    claude.image(os.path.join(p.dir, plate["file"]), 768)]
+    for c in cast[:4]:
+        sheet = p.data["takes"].get(c.get("sheet") or "")
+        if sheet and sheet.get("file"):
+            content += [{"type": "text", "text": f"REFERENCE SHEET OF {c['name']}:"},
+                        claude.image(os.path.join(p.dir, sheet["file"]), 768)]
+    content.append({"type": "text", "text": "List the continuity problems of the NEW PICTURE."})
+    return claude.ask(CHECK_SYSTEM, content, Check, effort="low", max_tokens=4000)
 
 
 # ---------------------------------------------------------------- "Optimize" on any text box

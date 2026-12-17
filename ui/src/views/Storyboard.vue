@@ -63,6 +63,8 @@ const plates = (sc) => visibleTakes('scene', sc.id, 'image')
 const needsPlate = (sc) => !!(sc.setting || '').trim() && !sc.plate && !plates(sc).some((x) => x.status !== 'failed')
 const bibleOpen = ref({})
 function plateDraft(sc) { if (okToSpend(one.value != null ? one.value * 2 : null, t)) act('generate_plate', sc.id, 2, draftModel.value) }
+const unchecked = computed(() => shots.value.reduce((n, s) => n + [s.frame, s.end_frame].filter((id) => take(id)?.file && !take(id).check).length, 0))
+const flagged = computed(() => shots.value.reduce((n, s) => n + [s.frame, s.end_frame].filter((id) => take(id)?.check && !take(id).check.ok).length, 0))
 const missing = computed(() => p.value.script.scenes.filter(needsPlate).length + shots.value.reduce((n, s) => {
   if (!s.image_prompt) return n
   if (cutOf(s) !== 'continuous' && !pics(s, 'frame').some((x) => x.status !== 'failed')) n++
@@ -76,7 +78,7 @@ const allImages = computed(() => Object.values(p.value.takes).filter((x) => x.ki
 const tiles = computed(() => [
   { value: `${shots.value.filter((s) => startOf(s)).length} / ${shots.value.length}`, label: t('sb.approved'), tone: 'ok' },
   { value: `${shots.value.filter((s) => s.end_frame).length} / ${shots.value.filter(wantsEnd).length}`, label: t('sb.ends') },
-  { value: allImages.value.length, label: t('sb.takes') },
+  { value: flagged.value, label: t('sb.flagged'), tone: flagged.value ? 'warn' : 'ok' },
   { value: num(allImages.value.reduce((a, x) => a + (x.cost || 0), 0)), label: t('sb.spent'), tone: 'accent' },
 ])
 function all() { if (okToSpend(one.value != null ? one.value * missing.value : null, t)) runJob('generate_storyboard', draftModel.value) }
@@ -93,6 +95,7 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
         <select v-model="draftModel"><option v-for="(m, id) in cat.image" :key="id" :value="id">{{ m.label }}</option></select></label>
       <button v-if="missing" class="btn primary" @click="all">✨ {{ t('sb.all') }} ({{ missing }}) · {{ est(missing, one) }}</button>
       <span v-else class="pill ok">✓ {{ t('sb.alldone') }}</span>
+      <button class="btn" :disabled="!unchecked || store.job.running" :title="t('sb.check.about')" @click="runJob('check_storyboard', lang.code)">🔍 {{ t('sb.check') }}<template v-if="unchecked"> ({{ unchecked }})</template></button>
     </PageHeader>
     <Tiles :tiles="tiles" />
     <div class="hint small">💡 {{ t('sb.tip') }}</div>
@@ -178,7 +181,7 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
               <span v-if="blocked(s)" class="small warn">{{ t('sb.cutfrom.none', { n: number(source(s).from) }) }}</span>
               <span v-if="staleStart(s)" class="small warn">⚠ {{ t('sb.stale', { n: number(source(s).from) }) }}</span>
               <div class="takes">
-                <TakeCard v-for="tk in pics(s, 'frame')" :key="tk.id" :take="tk" :aspect="p.idea.aspect" fix small @open="open(pics(s, 'frame'), tk)" />
+                <TakeCard v-for="tk in pics(s, 'frame')" :key="tk.id" :take="tk" :aspect="p.idea.aspect" fix small check @open="open(pics(s, 'frame'), tk)" />
                 <div v-if="!pics(s, 'frame').length" class="none muted small">—</div>
               </div>
             </template>
@@ -197,7 +200,7 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
             <span v-else-if="!wantsEnd(s) && !pics(s, 'end').length" class="small muted">{{ t('sb.end.static') }}</span>
             <span v-if="staleEnd(s)" class="small warn">⚠ {{ t('sb.end.stale') }}</span>
             <div class="takes">
-              <TakeCard v-for="tk in pics(s, 'end')" :key="tk.id" :take="tk" :aspect="p.idea.aspect" fix small @open="open(pics(s, 'end'), tk)" />
+              <TakeCard v-for="tk in pics(s, 'end')" :key="tk.id" :take="tk" :aspect="p.idea.aspect" fix small check @open="open(pics(s, 'end'), tk)" />
               <div v-if="!pics(s, 'end').length" class="none muted small">—</div>
             </div>
           </div>

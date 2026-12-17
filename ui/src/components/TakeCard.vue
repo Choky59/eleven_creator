@@ -9,6 +9,7 @@ const props = defineProps({
   take: Object,
   aspect: { type: String, default: '16:9' },
   fix: Boolean,          // show "Fix with Claude"
+  check: Boolean,        // show the continuity supervisor
   endFrame: String,      // shot id: show "Use as last frame"
   isEnd: Boolean,
   final: Boolean,        // show "Make the final version" (approved draft videos)
@@ -42,6 +43,15 @@ async function hide() {
   const r = await act('delete_take', id)
   if (r) notify(t('take.hidden'), 'info', () => act('unhide_take', id))
 }
+const showIssues = ref(false)
+const checking = ref(false)
+async function doCheck() {
+  checking.value = true
+  await runJob('check_take', tk.value.id, lang.code)
+  checking.value = false
+  showIssues.value = true
+}
+async function fixIssue(i) { await runJob('fix_take', tk.value.id, `${i.problem} Fix: ${i.fix}`, lang.code) }
 async function doFix() {
   if (await runJob('fix_take', tk.value.id, complaint.value, lang.code)) { fixing.value = false; complaint.value = '' }
 }
@@ -73,6 +83,16 @@ async function doFix() {
       <span v-else-if="tk.cost != null">{{ t('take.cost', { n: num(tk.cost) }) }}</span>
       <span v-else-if="tk.estimated != null">{{ t('take.est', { n: num(tk.estimated) }) }}</span>
     </div>
+    <div v-if="check && tk.check" class="check small" :class="tk.check.ok ? 'ok' : 'warn'" @click="showIssues = !showIssues">
+      <span>{{ tk.check.ok ? '✓ ' + t('take.check.ok') : '⚠ ' + t('take.check.bad', { n: tk.check.issues.length }) }}</span>
+      <span v-if="tk.check.issues.length" class="muted">{{ showIssues ? '▴' : '▾' }}</span>
+    </div>
+    <div v-if="check && tk.check && showIssues && tk.check.issues.length" class="issues small">
+      <div v-for="(i, k) in tk.check.issues" :key="k" class="issue" :class="i.severity">
+        <span>{{ i.problem }}</span>
+        <button class="btn" :disabled="store.job.running" @click="fixIssue(i)">✨ {{ t('take.check.fix') }}</button>
+      </div>
+    </div>
     <div v-if="tk.notes?.length" class="notes small muted">ⓘ {{ tk.notes.join(' ') }}</div>
 
     <div class="acts">
@@ -80,6 +100,7 @@ async function doFix() {
         <button class="btn ok-btn" :class="{ on: tk.verdict === 'approved' }" :title="t('take.approve')" @click="verdict(tk.verdict === 'approved' ? null : 'approved')">✓ <span v-if="!small">{{ t('take.approve') }}</span></button>
         <button class="btn" :class="{ on: tk.verdict === 'rejected' }" :title="t('take.reject')" @click="verdict(tk.verdict === 'rejected' ? null : 'rejected')">✕</button>
         <button v-if="fix" class="btn" :title="t('take.fix')" @click="fixing = !fixing">✨</button>
+        <button v-if="check" class="btn" :class="{ on: tk.check }" :disabled="checking || store.job.running" :title="t('take.check')" @click="doCheck">🔍</button>
         <button v-if="endFrame" class="btn" :class="{ on: isEnd }" :title="t('take.end')" @click="act('set_end_frame', endFrame, isEnd ? null : tk.id)">⇥</button>
       </template>
       <button v-if="tk.status === 'failed'" class="btn" @click="act('retry_take', tk.id)">↻ {{ t('take.retry') }}</button>
@@ -116,6 +137,13 @@ async function doFix() {
 .ok-btn.on { border-color: var(--ok) !important; color: var(--ok) !important; }
 .wide { width: 100%; }
 .fixbox { display: flex; gap: 6px; }
+.check { display: flex; justify-content: space-between; gap: 6px; padding: 3px 7px; border-radius: 6px; cursor: pointer; background: var(--panel2); }
+.check.ok { color: var(--ok); }
+.check.warn { color: var(--accent); }
+.issues { display: flex; flex-direction: column; gap: 4px; }
+.issue { display: flex; flex-direction: column; gap: 4px; padding: 5px 7px; border-left: 2px solid var(--line); background: var(--panel2); border-radius: 4px; line-height: 1.35; }
+.issue.high { border-left-color: var(--accent); }
+.issue .btn { align-self: flex-start; padding: 2px 8px; font-size: 12px; }
 .fixbox input { flex: 1; min-width: 0; }
 .small .acts .btn { padding: 3px 7px; }
 </style>

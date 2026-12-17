@@ -830,6 +830,56 @@ class Api:
 
         return self._jobs.start("Fix take", job)
 
+    def _check(self, p: Project, tid: str, lang: str) -> dict:
+        t = p.data["takes"][tid]
+        res, usage = planner.check_continuity(p, t, lang)
+        with p.lock:
+            t["check"] = {"ok": res.ok and not any(i.severity == "high" for i in res.issues), "summary": res.summary,
+                          "issues": [i.model_dump() for i in res.issues], "at": time.strftime("%Y-%m-%d %H:%M")}
+            self._add_usage(p, usage)
+            p.save()
+        return t["check"]
+
+    @safe
+    def check_take(self, tid: str, lang: str = "en") -> dict:
+        """Continuity supervisor: Claude compares one storyboard picture with the bible, the picture it cuts from,
+        the master plate and the cast sheets, and lists what breaks continuity."""
+        p = self._p()
+        t = p.data["takes"][tid]
+        if t["target"]["type"] != "shot" or t["kind"] != "image" or not t.get("file"):
+            return {"error": "Only finished storyboard pictures can be checked."}
+
+        def job(j: Jobs):
+            j.progress(0.1, "Claude is checking continuity…")
+            c = self._check(p, tid, lang)
+            j.progress(1.0, c["summary"])
+        return self._jobs.start("Continuity check", job)
+
+    @safe
+    def check_storyboard(self, lang: str = "en") -> dict:
+        """Continuity supervisor for every chosen start and end picture that has not been checked yet."""
+        p = self._p()
+        todo = []
+        for sh in p.shots():
+            for slot in ("frame", "end_frame"):
+                t = p.data["takes"].get(sh.get(slot) or "")
+                if t and t.get("file") and not t.get("check"):
+                    todo.append(t["id"])
+        if not todo:
+            return {"error": "Choose some pictures first, or every chosen picture is already checked."}
+
+        def job(j: Jobs):
+            bad = 0
+            for k, tid in enumerate(todo):
+                j.progress(k / len(todo), f"Checking picture {k + 1} of {len(todo)}")
+                try:
+                    bad += not self._check(p, tid, lang)["ok"]
+                except Exception as e:  # one failed check should not stop the rest
+                    j.log(f"{tid}: {e}")
+            j.progress(1.0, f"{len(todo) - bad} of {len(todo)} pictures keep continuity" +
+                       (f"; {bad} need a fix" if bad else ""))
+        return self._jobs.start("Continuity check", job)
+
     @safe
     def set_verdict(self, tid: str, verdict: str | None) -> dict:
         """approved | rejected | None. Approving a frame, sheet or video makes it the one the next steps use."""

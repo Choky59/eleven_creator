@@ -299,3 +299,32 @@ def test_scene_bible_and_plate(a, fake):
     assert "master plate" in body["prompt"] and "Continuity: Tomás inside by the window" in body["prompt"]
     a.update_scene(sc["id"], {"setting": "", "state": "dawn"})
     assert a._project.data["script"]["scenes"][0]["state"] == "dawn"
+
+
+def test_continuity_check(a, fake, monkeypatch):
+    """The supervisor sends the new picture, the picture it cuts from and the cast sheets to Claude, stores the
+    verdict on the take, and checks every chosen picture in one run."""
+    run_job(a, "write_script", "en")
+    run_job(a, "generate_storyboard")
+    s1, s2 = a._project.shots()[:2]
+    pick = lambda s, label: next(t for t in a._project.takes_for("shot", s["id"], "image")  # noqa: E731
+                                 if (t.get("label") or "frame") == label and t["status"] == "ready")
+    for t in (pick(s1, "frame"), pick(s1, "end"), pick(s2, "frame")):
+        a.set_verdict(t["id"], "approved")
+    seen = []
+
+    def fake_ask(system, content, schema, **kw):
+        assert schema is planner.Check
+        seen.append([c.get("text") for c in content if c["type"] == "text"])
+        bad = len(seen) == 3
+        return planner.Check(ok=not bad, summary="Tomás changed coat." if bad else "Consistent.", issues=[
+            planner.Issue(problem="Tomás wears a blue coat.", fix="Yellow raincoat", severity="high")] if bad else []), {}
+    monkeypatch.setattr(claude, "ask", fake_ask)
+    t2 = pick(s2, "frame")
+    run_job(a, "check_take", t2["id"], "en")
+    assert a._project.data["takes"][t2["id"]]["check"]["ok"] is True
+    assert any("CUTS FROM" in (x or "") for x in seen[0])
+    run_job(a, "check_storyboard", "en")  # the two chosen pictures of shot 1 (shot 2 is already checked)
+    checks = [a._project.data["takes"][pick(s1, x)["id"]].get("check") for x in ("frame", "end")]
+    assert sum(not c["ok"] for c in checks) == 1 and len(seen) == 3
+    assert "error" in a.check_storyboard("en")

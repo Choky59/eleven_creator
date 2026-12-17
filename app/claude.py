@@ -48,7 +48,21 @@ def credentials_status(refresh: bool = False) -> dict:
             "how": api["how"] if prov == "api" else "Claude subscription (Claude Code)"}
 
 
-def image(path: str) -> dict:
+def image(path: str, max_side: int | None = None) -> dict:
+    """A picture for Claude. With `max_side` it is shrunk to a JPEG first (several pictures in one question)."""
+    if max_side:
+        import io
+        from PIL import Image, UnidentifiedImageError
+        try:
+            with Image.open(path) as im:
+                im = im.convert("RGB")
+                im.thumbnail((max_side, max_side))
+                buf = io.BytesIO()
+                im.save(buf, "JPEG", quality=85)
+            return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                "data": base64.standard_b64encode(buf.getvalue()).decode()}}
+        except (UnidentifiedImageError, OSError):
+            pass  # not something Pillow can read: send the file as it is
     ext = os.path.splitext(path)[1].lower()
     mime = {".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "image/jpeg")
     with open(path, "rb") as f:
