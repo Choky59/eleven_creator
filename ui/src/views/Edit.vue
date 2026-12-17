@@ -36,6 +36,27 @@ const playing = ref(false)
 const now = ref(0)
 const vid = ref(null)
 let raf = 0, t0 = 0, sounds = [], shown = -1
+// Shows a video clip in the viewer from `offset` seconds into the shot. The src is set here only (not bound in
+// the template): rebinding it made the browser reload the file and stop on its first frame.
+function showClip(c, offset = 0) {
+  const v = vid.value
+  if (!v || c?.kind !== 'video') return
+  const url = mediaUrl(c.file)
+  const go = () => { v.currentTime = (c.in || 0) + Math.max(0, offset); v.play().catch(() => {}) }
+  if (v.getAttribute('src') !== url) {
+    v.setAttribute('src', url)
+    v.addEventListener('loadedmetadata', go, { once: true })
+    v.load()
+  } else go()
+}
+// while the film is not playing, the selected shot plays on a loop between its in and out points
+function loopPreview() {
+  const c = clip.value; const v = vid.value
+  if (playing.value || !c || c.kind !== 'video' || !v) return
+  if (v.currentTime >= (c.in || 0) + c.length || v.ended) { v.currentTime = c.in || 0; v.play().catch(() => {}) }
+}
+// restart only when the shot, its file or its in point changes (the timeline reloads on every take update)
+watch(() => clip.value && `${clip.value.shot}|${clip.value.file}|${clip.value.in}`, () => { if (!playing.value) showClip(clip.value, 0) }, { flush: 'post' })
 function stop() {
   playing.value = false
   cancelAnimationFrame(raf)
@@ -58,11 +79,7 @@ function play(from = 0) {
       shown = i
       sel.value = i
       const c = tl.value.clips[i]
-      if (c.kind === 'video' && vid.value) {
-        vid.value.src = mediaUrl(c.file)
-        vid.value.currentTime = c.in + (tt - c.start)
-        vid.value.play().catch(() => {})
-      }
+      if (c.kind === 'video') showClip(c, tt - c.start)
     }
     for (const s of sounds) {
       const end = s.e.start + (s.e.length || 9999)
@@ -103,8 +120,7 @@ const maxIn = computed(() => {
 
     <div class="card viewer">
       <div class="screen" :style="{ aspectRatio: p.idea.aspect.replace(':', ' / ') }">
-        <video v-show="clip?.kind === 'video'" ref="vid" :src="clip?.kind === 'video' ? mediaUrl(clip.file) : ''" muted playsinline
-               @loadedmetadata="!playing && clip && ($event.target.currentTime = clip.in)"></video>
+        <video v-show="clip?.kind === 'video'" ref="vid" muted playsinline @timeupdate="loopPreview" @ended="loopPreview"></video>
         <img v-if="clip?.kind === 'still'" :src="mediaUrl(clip.file)" class="kb" :key="clip.shot + playing" />
         <div v-if="clip?.kind === 'missing'" class="miss">{{ t('ed.missing') }}</div>
         <div v-if="sel === 0 && (p.edit || {}).title_card !== false && p.script?.title" class="titlecard">{{ p.script.title }}</div>
