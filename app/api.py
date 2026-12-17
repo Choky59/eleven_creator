@@ -328,6 +328,16 @@ class Api:
 
         return self._jobs.start("Rewrite scene", job)
 
+    @safe
+    def update_script(self, fields: dict) -> dict:
+        p = self._p()
+        with p.lock:
+            for k in ("title", "logline"):
+                if k in (fields or {}):
+                    p.data["script"][k] = str(fields[k])
+            p.save()
+        return self._view()
+
     SHOT_KEYS = {"duration", "size", "camera", "action", "cast", "image_prompt", "motion_prompt", "dialogue", "sfx",
                  "continue_prev", "video_model", "audio"}
     SCENE_KEYS = {"title", "summary", "ambience", "music"}
@@ -970,6 +980,16 @@ class Api:
             j.progress(1.0, "Film exported" + (f" ({', '.join(notes)})" if notes else ""))
 
         return self._jobs.start("Export", job)
+
+    @safe
+    def open_path(self, path: str) -> dict:
+        """Opens a report or file the app wrote inside this film's folder (nothing outside it)."""
+        p = self._p()
+        full = os.path.realpath(path if os.path.isabs(path) else os.path.join(p.dir, path))
+        if not full.startswith(os.path.realpath(p.dir) + os.sep) or not os.path.exists(full):
+            return {"error": "That file is not in this film's folder."}
+        os.startfile(full)  # noqa: S606 - a file inside the film's own folder
+        return {"ok": True}
 
     @safe
     def open_export(self) -> dict:

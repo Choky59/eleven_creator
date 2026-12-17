@@ -101,3 +101,44 @@ export function takesFor(type, id, kind = null) {
   return Object.values(store.project?.takes || {}).filter((t) => t.target.type === type && t.target.id === id
     && (!kind || t.kind === kind)).sort((a, b) => a.created.localeCompare(b.created))
 }
+
+// ---- what a generation will cost, from what earlier ones really cost (Python learns the prices) ----
+export function nearest(list, x) { return list.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a), list[0]) }
+
+export function priceOf(kind, opts = {}) {
+  const prices = store.project?.prices || {}
+  const cat = store.init?.catalog || {}
+  if (kind === 'image') {
+    const m = cat.image?.[opts.model]
+    return prices[`image|${opts.model}|${m?.res}`] ?? null
+  }
+  if (kind === 'video') {
+    const m = cat.video?.[opts.model]
+    if (!m) return null
+    const d = nearest(m.durations, opts.duration || 4)
+    return prices[`video|${opts.model}|${opts.resolution || m.res}|${d}`] ?? null
+  }
+  if (kind === 'sfx') return prices[`sfx|${Math.round(opts.duration || 0)}`] ?? null
+  if (kind === 'music') return prices[`music|${Math.round(opts.seconds || 0)}`] ?? null
+  if (kind === 'speech') return Math.round((prices['tts|chars'] ?? prices['dialogue|chars'] ?? 1) * (opts.chars || 0))
+  return null
+}
+
+// Sum of several; null when any of them is unknown yet.
+export function sumPrices(list) {
+  let total = 0
+  for (const x of list) { if (x == null) return null; total += x }
+  return total
+}
+
+// Asks before a batch that costs a lot of credits (over 3000, or over a quarter of what is left).
+export function okToSpend(n, t) {
+  const left = store.init?.eleven?.left
+  if (n == null || left == null) return true
+  if (n < 3000 && n < left / 4) return true
+  return window.confirm(t('confirm.big', { n: n.toLocaleString(), left: left.toLocaleString() }))
+}
+
+export const shotsOf = () => (store.project?.script?.scenes || []).flatMap((sc) => sc.shots)
+export const cardOf = (id) => (store.project?.cast || []).find((c) => c.id === id)
+export const visibleTakes = (type, id, kind = null) => takesFor(type, id, kind).filter((x) => !x.hidden)

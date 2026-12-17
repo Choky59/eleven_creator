@@ -1,5 +1,6 @@
 // Interface text in English and Spanish. t('key', {n: 3}) fills {n}. Missing Spanish falls back to English.
 import { reactive } from 'vue'
+import { en as en2, es as es2 } from './strings'
 
 export const lang = reactive({ code: (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en' })
 
@@ -105,6 +106,8 @@ const es = {
   'remove': 'Quitar', 'undo': 'Deshacer',
 }
 
+Object.assign(en, en2)
+Object.assign(es, es2)
 const dicts = { en, es }
 
 export function t(key, params = {}) {

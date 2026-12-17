@@ -95,3 +95,11 @@ h2.section { font-size: 15px; margin: 22px 0 10px; }
 .stack { display: flex; flex-direction: column; gap: 14px; max-width: 1100px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
 table.clean tr:last-child td { border-bottom: 0; }
+
+/* segmented buttons (filters, tabs) */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { background: none; border: 0; color: var(--muted); padding: 7px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--panel2); color: var(--text); font-weight: 600; }
+table.clean { width: 100%; border-collapse: collapse; }
+table.clean td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }

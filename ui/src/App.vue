@@ -4,28 +4,41 @@ import { call, store, startPolling, setLang, notify } from './api'
 import { lang, num, t } from './i18n'
 import Projects from './views/Projects.vue'
 import Idea from './views/Idea.vue'
-import Soon from './views/Soon.vue'
+import Script from './views/Script.vue'
+import Cast from './views/Cast.vue'
+import Storyboard from './views/Storyboard.vue'
+import Animate from './views/Animate.vue'
+import Sound from './views/Sound.vue'
+import Edit from './views/Edit.vue'
+import Export from './views/Export.vue'
+import QC from './views/QC.vue'
+import Library from './views/Library.vue'
 
 const p = computed(() => store.project)
 const takes = computed(() => Object.values(p.value?.takes || {}))
 const approved = (kind) => takes.value.some((x) => x.kind === kind && x.verdict === 'approved')
+const shotsWith = (k) => {
+  const all = (p.value?.script?.scenes || []).flatMap((s) => s.shots)
+  return all.length ? `${all.filter((s) => s[k]).length}/${all.length}` : ''
+}
 const nShots = computed(() => (p.value?.script?.scenes || []).reduce((a, s) => a + s.shots.length, 0))
 
 // Each step: whether it can be opened yet and a short status for the side menu
 const steps = computed(() => [
   { n: 1, key: 'idea', view: Idea, ok: true, status: p.value?.idea?.text ? '✓' : '' },
-  { n: 2, key: 'script', view: Soon, ok: !!p.value?.idea?.text, status: nShots.value ? `${nShots.value}` : '' },
-  { n: 3, key: 'cast', view: Soon, ok: !!p.value?.script, status: p.value?.cast?.length ? `${p.value.cast.length}` : '' },
-  { n: 4, key: 'board', view: Soon, ok: !!p.value?.script, status: '' },
-  { n: 5, key: 'animate', view: Soon, ok: approved('image'), status: '' },
-  { n: 6, key: 'sound', view: Soon, ok: !!p.value?.script, status: '' },
-  { n: 7, key: 'edit', view: Soon, ok: approved('video'), status: '' },
-  { n: 8, key: 'export', view: Soon, ok: !!p.value?.edit, status: p.value?.export ? '✓' : '' },
-  { n: 9, key: 'qc', view: Soon, ok: !!p.value?.export, status: '' },
+  { n: 2, key: 'script', view: Script, ok: !!p.value?.idea?.text, status: nShots.value ? `${nShots.value}` : '' },
+  { n: 3, key: 'cast', view: Cast, ok: !!p.value?.script, status: p.value?.cast?.length ? `${p.value.cast.length}` : '' },
+  { n: 4, key: 'board', view: Storyboard, ok: !!p.value?.script, status: shotsWith('frame') },
+  { n: 5, key: 'animate', view: Animate, ok: approved('image'), status: shotsWith('video') },
+  { n: 6, key: 'sound', view: Sound, ok: !!p.value?.script, status: '' },
+  { n: 7, key: 'edit', view: Edit, ok: approved('image') || approved('video'), status: '' },
+  { n: 8, key: 'export', view: Export, ok: approved('image') || approved('video'), status: p.value?.export ? '✓' : '' },
+  { n: 9, key: 'qc', view: QC, ok: !!p.value?.export, status: p.value?.qc ? (p.value.qc.passed ? '✓' : '!') : '' },
 ])
 
 const current = ref(1)
-const step = computed(() => steps.value.find((s) => s.n === current.value))
+const library = { n: 0, key: 'library', view: Library, ok: true }
+const step = computed(() => (current.value === 0 ? library : steps.value.find((s) => s.n === current.value)))
 const prev = computed(() => steps.value.find((s) => s.n === current.value - 1))
 const next = computed(() => steps.value.find((s) => s.n === current.value + 1))
 
@@ -83,6 +96,10 @@ const el = computed(() => store.init?.eleven || {})
             <span class="t">{{ t('s.' + s.key) }}</span>
             <span class="st">{{ s.status }}</span>
           </button>
+          <button class="step lib" :class="{ on: current === 0 }" @click="current = 0">
+            <span class="num">▦</span><span class="t">{{ t('s.library') }}</span>
+            <span class="st">{{ takes.filter((x) => !x.hidden).length || '' }}</span>
+          </button>
         </nav>
       </template>
       <div class="usage">
@@ -107,14 +124,16 @@ const el = computed(() => store.init?.eleven || {})
         <component v-else :is="step.view" :step="step.key" @go="go" />
       </div>
       <footer v-if="p" class="foot">
-        <button class="btn" :disabled="!prev" @click="go(current - 1)">← {{ prev ? t('s.' + prev.key) : t('back') }}</button>
+        <button v-if="current === 0" class="btn" @click="current = store.project.step || 1">← {{ t('back') }}</button>
+        <button v-else class="btn" :disabled="!prev" @click="go(current - 1)">← {{ prev ? t('s.' + prev.key) : t('back') }}</button>
         <span class="spacer"></span>
-        <span class="muted small">{{ t('step_of', { n: current, total: steps.length }) }}</span>
+        <span v-if="current" class="muted small">{{ t('step_of', { n: current, total: steps.length }) }}</span>
         <span class="spacer"></span>
         <span v-if="next && !next.ok" class="muted small">{{ t('w.' + next.key) }}</span>
         <span v-else-if="next && store.job.running" class="muted small">{{ t('wait_for', { name: store.job.name }) }}</span>
-        <button v-if="next" class="btn primary" :disabled="!next.ok || store.job.running" @click="go(next.n)">{{ t('next') }}: {{ t('s.' + next.key) }} →</button>
-        <span v-else class="ok small">{{ t('last_step') }}</span>
+        <template v-if="current === 0"></template>
+        <button v-else-if="next" class="btn primary" :disabled="!next.ok || store.job.running" @click="go(next.n)">{{ t('next') }}: {{ t('s.' + next.key) }} →</button>
+        <span v-else-if="current" class="ok small">{{ t('last_step') }}</span>
       </footer>
     </main>
 
@@ -126,6 +145,7 @@ const el = computed(() => store.init?.eleven || {})
 </template>
 
 <style scoped>
+.lib { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
 .langs { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .langs button { background: none; border: 0; color: var(--muted); font-size: 11px; padding: 3px 7px; cursor: pointer; }
 .langs button.on { background: var(--accent); color: #111; font-weight: 700; }
