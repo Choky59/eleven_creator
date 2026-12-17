@@ -1,7 +1,8 @@
 <script setup>
 // Step 3: a card per character, place and prop. A kept reference sheet is "locked" and used in every shot.
 import { computed, ref } from 'vue'
-import { act, call, mediaUrl, okToSpend, priceOf, runJob, shotsOf, store, visibleTakes } from '../api'
+import { act, call, defaultImageModel, mediaUrl, okToSpend, priceOf, runJob, shotsOf, store, visibleTakes } from '../api'
+import Optimize from '../components/Optimize.vue'
 import { lang, num, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import TakeCard from '../components/TakeCard.vue'
@@ -12,7 +13,7 @@ const cards = computed(() => store.project.cast || [])
 const voiceFor = ref(null)
 const box = ref(null)
 const ICON = { character: '👤', place: '🏠', prop: '📦' }
-const SHEET_MODEL = computed(() => Object.keys(store.init.catalog.image).find((k) => store.init.catalog.image[k].stage === 'final'))
+const SHEET_MODEL = computed(() => defaultImageModel('final'))
 const sheetCost = computed(() => priceOf('image', { model: SHEET_MODEL.value }))
 const inShots = (id) => shotsOf().filter((s) => s.cast.includes(id)).length
 async function addPhotos(c) {
@@ -52,6 +53,7 @@ function playVoice(c) {
         </div>
         <span class="small muted">{{ t('ca.shots', { n: inShots(c.id) }) }}</span>
         <label>{{ t('ca.desc') }}<textarea rows="3" :value="c.description" @change="act('update_card', c.id, { description: $event.target.value })"></textarea></label>
+        <Optimize kind="card" :text="c.description" ref-type="card" :ref-id="c.id" @apply="(v) => act('update_card', c.id, { description: v })" />
         <div>
           <div class="row nowrap small muted">{{ t('ca.photos') }}<span class="spacer"></span><button class="link" @click="addPhotos(c)">{{ t('ca.addphotos') }}</button></div>
           <div v-if="c.refs?.length" class="photos">
@@ -74,7 +76,7 @@ function playVoice(c) {
           <b>{{ t('ca.sheet') }}</b>
           <span v-if="c.sheet" class="pill ok">🔒 {{ t('ca.locked') }}</span>
           <span class="spacer"></span>
-          <span class="small muted">{{ sheetCost != null ? t('take.est', { n: num(sheetCost * 2) }) : t('cost.unknown') }}</span>
+          <span class="small muted">{{ sheetCost === 0 ? t('cost.chatgpt') : sheetCost != null ? t('take.est', { n: num(sheetCost * 2) }) : t('cost.unknown') }}</span>
           <button class="btn primary" :disabled="!c.description && !c.refs?.length" @click="makeSheets(c)">✨ {{ t('ca.sheet.make') }}</button>
         </div>
         <div v-if="sheets(c).length" class="takes">

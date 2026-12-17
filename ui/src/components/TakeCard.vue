@@ -69,7 +69,8 @@ async function doFix() {
       <span v-if="tk.kind === 'image' || tk.kind === 'video'" class="pill" :class="tk.stage === 'final' ? 'accent' : ''">{{ t(tk.stage === 'final' ? 'take.final' : 'take.draft') }}</span>
       <span class="model">{{ model }}</span>
       <span class="spacer"></span>
-      <span v-if="tk.cost != null">{{ t('take.cost', { n: num(tk.cost) }) }}</span>
+      <span v-if="tk.model === 'chatgpt-image'">{{ t('take.chatgpt') }}</span>
+      <span v-else-if="tk.cost != null">{{ t('take.cost', { n: num(tk.cost) }) }}</span>
       <span v-else-if="tk.estimated != null">{{ t('take.est', { n: num(tk.estimated) }) }}</span>
     </div>
     <div v-if="tk.notes?.length" class="notes small muted">ⓘ {{ tk.notes.join(' ') }}</div>

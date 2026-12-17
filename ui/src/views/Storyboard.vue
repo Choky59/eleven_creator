@@ -1,7 +1,8 @@
 <script setup>
 // Step 4: still frames for every shot. Cheap drafts, keep one, or ask Claude to fix a take.
 import { computed, ref } from 'vue'
-import { act, okToSpend, priceOf, shotsOf, store, visibleTakes } from '../api'
+import { act, defaultImageModel, okToSpend, priceOf, shotsOf, store, visibleTakes } from '../api'
+import Optimize from '../components/Optimize.vue'
 import { num, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import Tiles from '../components/Tiles.vue'
@@ -10,8 +11,8 @@ import Lightbox from '../components/Lightbox.vue'
 
 const p = computed(() => store.project)
 const cat = computed(() => store.init.catalog)
-const draftModel = ref(Object.keys(cat.value.image).find((k) => cat.value.image[k].stage === 'draft'))
-const bestModel = Object.keys(cat.value.image).find((k) => cat.value.image[k].stage === 'final')
+const draftModel = ref(defaultImageModel('draft'))
+const bestModel = defaultImageModel('final') === 'chatgpt-image' ? 'chatgpt-image' : Object.keys(cat.value.image).find((k) => cat.value.image[k].stage === 'final' && cat.value.image[k].provider !== 'chatgpt')
 const box = ref(null)
 const editing = ref({})
 const shots = computed(() => shotsOf())
@@ -19,7 +20,7 @@ const frames = (s) => visibleTakes('shot', s.id, 'image')
 const missing = computed(() => shots.value.filter((s) => s.image_prompt && !frames(s).some((x) => x.status !== 'failed')))
 const one = computed(() => priceOf('image', { model: draftModel.value }))
 const best = computed(() => priceOf('image', { model: bestModel }))
-const est = (n, each) => (each != null ? t('take.est', { n: num(n * each) }) : t('cost.unknown'))
+const est = (n, each) => (each === 0 ? t('cost.chatgpt') : each != null ? t('take.est', { n: num(n * each) }) : t('cost.unknown'))
 const allImages = computed(() => Object.values(p.value.takes).filter((x) => x.kind === 'image' && x.target.type === 'shot'))
 const tiles = computed(() => [
   { value: `${shots.value.filter((s) => s.frame).length} / ${shots.value.length}`, label: t('sb.approved'), tone: 'ok' },
@@ -51,6 +52,7 @@ const number = (s) => shots.value.indexOf(s) + 1
           <p>{{ s.action }}</p>
           <button class="link" @click="editing[s.id] = !editing[s.id]">✎ {{ t('sb.edit') }}</button>
           <textarea v-if="editing[s.id]" rows="5" :value="s.image_prompt" @change="act('update_shot', s.id, { image_prompt: $event.target.value })"></textarea>
+          <Optimize v-if="editing[s.id]" kind="image" :text="s.image_prompt" ref-type="shot" :ref-id="s.id" @apply="(v) => act('update_shot', s.id, { image_prompt: v })" />
           <p v-if="!s.image_prompt" class="small warn">{{ t('sb.noprompt') }}</p>
           <div class="btns">
             <button class="btn primary" :disabled="!s.image_prompt" @click="draft(s)">{{ t('sb.draft2') }}</button>

@@ -105,11 +105,19 @@ export function takesFor(type, id, kind = null) {
 // ---- what a generation will cost, from what earlier ones really cost (Python learns the prices) ----
 export function nearest(list, x) { return list.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a), list[0]) }
 
+// The picture model used when none is picked: ChatGPT when it is the chosen maker, else ElevenLabs for that stage
+export function defaultImageModel(stage) {
+  const cat = store.init?.catalog?.image || {}
+  if (store.init?.image_maker === 'chatgpt') return 'chatgpt-image'
+  return Object.keys(cat).find((k) => cat[k].stage === stage && cat[k].provider !== 'chatgpt')
+}
+
 export function priceOf(kind, opts = {}) {
   const prices = store.project?.prices || {}
   const cat = store.init?.catalog || {}
   if (kind === 'image') {
     const m = cat.image?.[opts.model]
+    if (m?.provider === 'chatgpt') return 0
     return prices[`image|${opts.model}|${m?.res}`] ?? null
   }
   if (kind === 'video') {

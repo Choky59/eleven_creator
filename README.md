@@ -29,6 +29,15 @@ Needs Python 3.10+, Node.js 20+ and FFmpeg (the app has an Install FFmpeg button
   stays in Python and in the gitignored `config.local.json`; the window never sees it.
 - **Claude:** your Claude subscription through Claude Code (Install and Sign in buttons in the app), or the
   Claude API (`ant auth login`, `ANTHROPIC_API_KEY`, or a key pasted in the app).
+- **ChatGPT (optional, for pictures):** your ChatGPT subscription through OpenAI's Codex CLI signed in with
+  ChatGPT (Install Codex and Sign in with ChatGPT buttons in the app). When it is signed in, every picture
+  (reference sheets and storyboard frames) is made there and costs no ElevenLabs credits; the setup panel has a
+  switch to use ElevenLabs picture models instead. Codex signed in with an API key is not used. One picture
+  takes about 30-60 s; three run at a time.
+
+Every text box has an **✨ Optimize** button: Claude keeps what you wrote and adds what that kind of text is
+missing (a picture prompt gets framing, light and lens; a line of dialogue gets a delivery tag; a character
+gets the details that keep the same look in every shot). Undo puts your text back.
 
 ## Credits
 

@@ -9,7 +9,10 @@ const key = ref('')
 let timer = null
 async function check(refresh = true) {
   const r = await call('setup_status', refresh)
-  if (!r.error) { s.value = r; store.init.credentials = r.credentials; store.init.eleven = r.eleven }
+  if (!r.error) {
+    s.value = r
+    Object.assign(store.init, { credentials: r.credentials, eleven: r.eleven, chatgpt: r.chatgpt, image_maker: r.image_maker })
+  }
 }
 onMounted(() => check(false))
 onBeforeUnmount(() => clearInterval(timer))
@@ -23,6 +26,11 @@ async function saveKey() {
 const cc = computed(() => s.value?.credentials.claude_code || {})
 const el = computed(() => s.value?.eleven || {})
 const claudeOk = computed(() => s.value?.credentials.ok)
+const gpt = computed(() => s.value?.chatgpt || {})
+async function maker(who) {
+  const r = await call('set_image_maker', who)
+  if (!r.error) { s.value.image_maker = who; store.init.image_maker = who }
+}
 const allOk = computed(() => s.value && s.value.ffmpeg && claudeOk.value && el.value.ok)
 </script>
 
@@ -54,6 +62,23 @@ const allOk = computed(() => s.value && s.value.ffmpeg && claudeOk.value && el.v
         <span v-else></span>
       </div>
       <div class="it">
+        <span :class="gpt.ok ? 'ok' : 'muted'">{{ gpt.ok ? '✓' : '–' }}</span>
+        <div><b>{{ t('setup.chatgpt') }}</b>
+          <div class="small muted">{{ gpt.ok ? t('setup.chatgpt.ok', { v: gpt.version || '' }) : gpt.method === 'api' ? t('setup.chatgpt.api') : t('setup.chatgpt.no') }}</div>
+          <div class="row small maker">{{ t('setup.pictures') }}
+            <div class="seg">
+              <button :class="{ on: s.image_maker === 'chatgpt' }" :disabled="!gpt.ok" @click="maker('chatgpt')">{{ t('setup.pictures.chatgpt') }}</button>
+              <button :class="{ on: s.image_maker !== 'chatgpt' }" @click="maker('eleven')">{{ t('setup.pictures.eleven') }}</button>
+            </div>
+          </div>
+        </div>
+        <template v-if="!gpt.ok">
+          <button v-if="!gpt.installed" class="btn" @click="run('chatgpt_install')">{{ t('setup.chatgpt.install') }}</button>
+          <button v-else class="btn primary" @click="run('chatgpt_login')">{{ t('setup.chatgpt.login') }}</button>
+        </template>
+        <span v-else></span>
+      </div>
+      <div class="it">
         <span :class="s.ffmpeg ? 'ok' : 'warn'">{{ s.ffmpeg ? '✓' : '!' }}</span>
         <div><b>FFmpeg</b><div class="small muted">{{ t('setup.ffmpeg') }}</div></div>
         <button v-if="!s.ffmpeg" class="btn primary" @click="run('ffmpeg_install')">{{ t('setup.ffmpeg.btn') }}</button>
@@ -81,5 +106,8 @@ const allOk = computed(() => s.value && s.value.ffmpeg && claudeOk.value && el.v
 .it { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .it > span { font-weight: 700; text-align: center; }
 .keyrow { margin-top: 8px; }
+.maker { margin-top: 6px; gap: 8px; align-items: center; color: var(--muted); }
+.maker .seg button { padding: 4px 10px; font-size: 12px; }
+.maker .seg button:disabled { opacity: .45; cursor: not-allowed; }
 .keyrow input { flex: 1; max-width: 360px; }
 </style>

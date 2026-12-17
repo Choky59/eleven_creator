@@ -103,3 +103,7 @@ table.clean tr:last-child td { border-bottom: 0; }
 .seg button.on { background: var(--panel2); color: var(--text); font-weight: 600; }
 table.clean { width: 100%; border-collapse: collapse; }
 table.clean td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+
+/* a text box with its ✨ Optimize button */
+.with-opt { display: flex; gap: 8px; align-items: flex-start; width: 100%; }
+.with-opt > input, .with-opt > textarea { flex: 1; min-width: 0; }

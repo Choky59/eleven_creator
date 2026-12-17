@@ -5,6 +5,7 @@ import { act, cardOf, okToSpend, priceOf, shotsOf, store, sumPrices, visibleTake
 import { num, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import TakeCard from '../components/TakeCard.vue'
+import Optimize from '../components/Optimize.vue'
 
 const emit = defineEmits(['go'])
 const p = computed(() => store.project)
@@ -56,6 +57,7 @@ const clean = (txt) => txt
     <div class="card">
       <div class="panel-title"><span class="pill accent">🎵 {{ t('so.music') }}</span><h3>{{ t('so.film') }}</h3><span class="small muted">{{ t('so.music.len', { n: fmt(filmLen) }) }}</span></div>
       <label class="small muted">{{ t('so.music.prompt') }}<textarea rows="2" v-model="musicPrompt"></textarea></label>
+      <Optimize kind="music" :text="musicPrompt" @apply="(v) => (musicPrompt = v)" />
       <div class="row"><button class="btn primary" @click="music">{{ byLabel('film', 'film', 'music').length ? t('so.again') : t('so.make') }}</button><span class="small muted">{{ est(priceOf('music', { seconds: filmLen })) }}</span></div>
       <div class="takes"><TakeCard v-for="tk in byLabel('film', 'film', 'music')" :key="tk.id" :take="tk" small /></div>
     </div>
@@ -65,6 +67,7 @@ const clean = (txt) => txt
       <div class="row-sound">
         <div class="what"><b>🌧 {{ t('so.amb') }}</b>
           <input :value="sc.ambience" @change="act('update_scene', sc.id, { ambience: $event.target.value })" />
+          <Optimize kind="ambience" :text="sc.ambience" ref-type="scene" :ref-id="sc.id" @apply="(v) => act('update_scene', sc.id, { ambience: v })" />
           <div class="row"><button class="btn" :disabled="!sc.ambience" @click="act('generate_ambience', sc.id)">{{ byLabel('scene', sc.id, 'ambience').length ? t('so.again') : t('so.make') }}</button></div>
         </div>
         <div class="takes"><TakeCard v-for="tk in byLabel('scene', sc.id, 'ambience')" :key="tk.id" :take="tk" small /></div>
@@ -81,6 +84,7 @@ const clean = (txt) => txt
         <div v-if="s.sfx" class="row-sound">
           <div class="what"><b>🔊 {{ t('so.sfx') }}</b>
             <input :value="s.sfx" @change="act('update_shot', s.id, { sfx: $event.target.value })" />
+            <Optimize kind="sfx" :text="s.sfx" ref-type="shot" :ref-id="s.id" @apply="(v) => act('update_shot', s.id, { sfx: v })" />
             <div class="row"><button class="btn" @click="act('generate_sfx', s.id)">{{ byLabel('shot', s.id, 'sfx').length ? t('so.again') : t('so.make') }}</button></div>
           </div>
           <div class="takes"><TakeCard v-for="tk in byLabel('shot', s.id, 'sfx')" :key="tk.id" :take="tk" small /></div>

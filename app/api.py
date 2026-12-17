@@ -12,7 +12,7 @@ import webbrowser
 
 from pydantic import BaseModel, Field
 
-from . import assemble, claude, claude_code, eleven, gpu, models, planner, prompts, qcstep, settings
+from . import assemble, chatgpt, claude, claude_code, eleven, gpu, models, planner, prompts, qcstep, settings
 from .generations import Generator
 from .jobs import Jobs
 from .project import PROJECTS, Project, list_projects, new_id, slug
@@ -44,7 +44,7 @@ class Api:
         self._jobs = Jobs()
         self._project: Project | None = None
         self._window = None
-        self._gen = Generator(on_change=self._take_changed)
+        self._gen = Generator(on_change=self._take_changed, workers=8)
 
     def _bind(self, window) -> None:
         self._window = window
@@ -67,7 +67,8 @@ class Api:
     def init(self) -> dict:
         st = settings.load()
         return {"projects": list_projects(), "catalog": models.catalog(), "credentials": claude.credentials_status(),
-                "eleven": eleven.status(), "lang": st.get("lang"), "project": self._view() if self._project else None}
+                "eleven": eleven.status(), "lang": st.get("lang"), "project": self._view() if self._project else None,
+                "chatgpt": chatgpt.status(), "image_maker": self._image_maker()}
 
     @safe
     def set_language(self, lang: str) -> dict:
@@ -85,7 +86,8 @@ class Api:
             resolve_py = None
         return {"ffmpeg": bool(tools.find("ffmpeg") and tools.find("ffprobe")), "resolve": bool(resolve_py),
                 "winget": bool(shutil.which("winget")), "gpu": gpu.status(),
-                "credentials": claude.credentials_status(refresh), "eleven": eleven.status(refresh)}
+                "credentials": claude.credentials_status(refresh), "eleven": eleven.status(refresh),
+                "chatgpt": chatgpt.status(refresh), "image_maker": self._image_maker()}
 
     @safe
     def credits(self, refresh: bool = False) -> dict:
@@ -117,6 +119,72 @@ class Api:
     def claude_install(self) -> dict:
         claude_code.open_install()
         return {"ok": True}
+
+    @safe
+    def chatgpt_login(self) -> dict:
+        chatgpt.open_login()
+        return {"ok": True}
+
+    @safe
+    def chatgpt_install(self) -> dict:
+        chatgpt.open_install()
+        return {"ok": True}
+
+    @safe
+    def chatgpt_status(self, refresh: bool = False) -> dict:
+        return chatgpt.status(refresh)
+
+    @safe
+    def set_image_maker(self, who: str) -> dict:
+        """Who makes the pictures by default: "chatgpt" (the subscription) or "eleven" (credits)."""
+        if who not in ("chatgpt", "eleven"):
+            return {"error": "Unknown option."}
+        settings.save({"image_maker": who})
+        return {"image_maker": who}
+
+    # ---------- "Optimize" on any text box ----------
+
+    @safe
+    def optimize_text(self, kind: str, text: str, ref_type: str = "", ref_id: str = "", lang: str = "en") -> dict:
+        """Claude improves one text box and says what it added. Nothing is saved: the window shows it with Undo."""
+        p = self._project
+        ctx = []
+        if p:
+            idea = p.data["idea"]
+            sc = p.data.get("script") or {}
+            if idea.get("text"):
+                ctx.append(f"Idea: {idea['text']}")
+            if sc.get("title"):
+                ctx.append(f"Title: {sc['title']} — {sc.get('logline', '')}")
+            if idea.get("style_prompt") and kind in ("image", "card", "style"):
+                ctx.append(f"Look: {idea['style_prompt']}")
+            ctx.append(f"Length {idea.get('duration')} s, {idea.get('aspect')}")
+            try:
+                if ref_type == "shot":
+                    sh = p.shot(ref_id)
+                    names = [c["name"] for c in p.data["cast"] if c["id"] in sh.get("cast", [])]
+                    ctx.append(f"This shot: {sh.get('size')} shot, camera {sh.get('camera')}, {sh.get('duration')} s. "
+                               f"Action: {sh.get('action')}. In it: {', '.join(names) or 'nobody named'}. "
+                               f"Picture: {sh.get('image_prompt')}")
+                    for c in p.data["cast"]:
+                        if c["name"] in names and c.get("description"):
+                            ctx.append(f"{c['name']}: {c['description']}")
+                elif ref_type == "scene":
+                    scn = next(x for x in sc.get("scenes", []) if x["id"] == ref_id)
+                    ctx.append(f"This scene: {scn.get('title')} — {scn.get('summary')}")
+                elif ref_type == "card":
+                    c = p.card(ref_id)
+                    ctx.append(f"This is the {c['kind']} called {c['name']}.")
+            except (KeyError, StopIteration):
+                pass
+        if not text.strip() and not ctx:
+            return {"error": "Write something first."}
+        out, usage = planner.optimize(p, kind, text, "\n".join(ctx), lang)
+        if p:
+            with p.lock:
+                self._add_usage(p, usage)
+                p.save()
+        return {"text": out.text.strip(), "added": out.added}
 
     @safe
     def ffmpeg_install(self) -> dict:
@@ -477,6 +545,27 @@ class Api:
 
     # ---------- generating takes ----------
 
+    def _image_maker(self) -> str:
+        """ChatGPT (subscription) by default when it is signed in, unless the person chose ElevenLabs."""
+        want = settings.load().get("image_maker")
+        if want == "eleven":
+            return "eleven"
+        return "chatgpt" if chatgpt.status().get("ok") else "eleven"
+
+    def _image_model(self, model: str | None, stage: str) -> str:
+        if model and model in models.IMAGE_MODELS:
+            return model
+        return "chatgpt-image" if self._image_maker() == "chatgpt" else models.default_model("image", stage)
+
+    def _need_for(self, model: str) -> None:
+        if models.provider(model) == "chatgpt":
+            st = chatgpt.status()
+            if not st.get("ok"):
+                raise RuntimeError("Sign in to ChatGPT first (Setup, on the Films screen), or choose an ElevenLabs "
+                                   "picture model.")
+        else:
+            self._need_eleven()
+
     def _need_eleven(self) -> None:
         st = eleven.status()
         if not st.get("ok"):
@@ -488,6 +577,11 @@ class Api:
         take = self._gen.new_take(p, "image", target, prompt=prompt, model=model, stage=stage, seed=seed,
                                   settings_={"resolution": m["res"], "aspect": aspect or p.data["idea"]["aspect"],
                                              "refs": len(refs)}, label=label)
+        if m.get("provider") == "chatgpt":
+            paths = [r["_path"] for r in refs if r.get("_path")]
+            asp = aspect or p.data["idea"]["aspect"]
+            self._gen.submit(p, take, lambda dest: chatgpt.generate(prompt, asp, paths, dest))
+            return take
         body = prompts.image_body(p, model, prompt, refs, take["seed"], aspect)
         self._gen.submit(p, take, lambda dest: {"gen_id": eleven.flow_create("image", body)})
         return take
@@ -496,11 +590,11 @@ class Api:
     def generate_frames(self, shid: str, count: int = 2, model: str | None = None, prompt: str | None = None) -> dict:
         """Storyboard: `count` still frames for one shot."""
         p = self._p()
-        self._need_eleven()
+        model = self._image_model(model, "draft")
+        self._need_for(model)
         shot = p.shot(shid)
         if not (prompt or shot.get("image_prompt", "")).strip():
             return {"error": "This shot has no picture description yet."}
-        model = model or models.default_model("image", "draft")
         text, refs = prompts.shot_image(p, shot, prompt)
         stage = models.IMAGE_MODELS[model]["stage"]
         for _ in range(max(1, min(4, int(count)))):
@@ -511,7 +605,8 @@ class Api:
     def generate_storyboard(self, model: str | None = None, only_missing: bool = True) -> dict:
         """One draft frame for every shot that has none yet."""
         p = self._p()
-        self._need_eleven()
+        model = self._image_model(model, "draft")
+        self._need_for(model)
         n = 0
         for shot in p.shots():
             has = [t for t in p.takes_for("shot", shot["id"], "image") if t["status"] != "failed"]
@@ -527,11 +622,11 @@ class Api:
     @safe
     def generate_sheet(self, cid: str, count: int = 2, model: str | None = None) -> dict:
         p = self._p()
-        self._need_eleven()
+        model = self._image_model(model, "final")
+        self._need_for(model)
         card = p.card(cid)
         if not card.get("description", "").strip() and not card.get("refs"):
             return {"error": "Describe the card or add a photo first."}
-        model = model or models.default_model("image", "final")
         text, refs = prompts.card_image(p, card)
         aspect = "16:9" if card["kind"] == "place" else "1:1"
         for _ in range(max(1, min(4, int(count)))):
@@ -542,8 +637,8 @@ class Api:
     def retry_take(self, tid: str) -> dict:
         """A failed or unwanted take, asked again with the same prompt and a new seed."""
         p = self._p()
-        self._need_eleven()
         t = p.data["takes"][tid]
+        self._need_for(t.get("model") or "")
         tgt = t["target"]
         if t["kind"] != "image":
             return self.generate_video(tgt["id"], t["stage"], t["model"]) if t["kind"] == "video" else \
@@ -560,8 +655,8 @@ class Api:
     def fix_take(self, tid: str, complaint: str, lang: str = "en") -> dict:
         """Claude looks at the picture, rewrites the shot's prompt, and a new take is made with it."""
         p = self._p()
-        self._need_eleven()
         t = p.data["takes"][tid]
+        self._need_for(t.get("model") or "")
         if t["target"]["type"] != "shot" or not t.get("file"):
             return {"error": "Only finished storyboard frames can be fixed this way."}
 

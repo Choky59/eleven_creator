@@ -5,6 +5,7 @@ import { act, call, notify, runJob, store } from '../api'
 import { lang, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
 import Tiles from '../components/Tiles.vue'
+import Optimize from '../components/Optimize.vue'
 
 const p = computed(() => store.project)
 const sc = computed(() => p.value.script)
@@ -73,7 +74,8 @@ const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
     <template v-else>
       <div class="card head">
         <input class="title" :value="sc.title" @change="act('update_script', { title: $event.target.value })" />
-        <input class="logline muted" :value="sc.logline" @change="act('update_script', { logline: $event.target.value })" />
+        <div class="with-opt"><input class="logline muted" :value="sc.logline" @change="act('update_script', { logline: $event.target.value })" />
+          <Optimize kind="logline" :text="sc.logline" @apply="(v) => act('update_script', { logline: v })" /></div>
         <Tiles :tiles="tiles" />
       </div>
 
@@ -82,10 +84,13 @@ const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
           <span class="pill accent">{{ t('sc.scene', { n: si + 1 }) }}</span>
           <input class="scene-title" :value="s.title" @change="scene(s.id, { title: $event.target.value })" />
         </div>
-        <textarea class="summary" rows="1" :value="s.summary" @change="scene(s.id, { summary: $event.target.value })"></textarea>
+        <div class="with-opt"><textarea class="summary" rows="1" :value="s.summary" @change="scene(s.id, { summary: $event.target.value })"></textarea>
+          <Optimize kind="summary" :text="s.summary" ref-type="scene" :ref-id="s.id" @apply="(v) => scene(s.id, { summary: v })" /></div>
         <div class="two">
-          <label>🌧 {{ t('sc.ambience') }}<input :value="s.ambience" @change="scene(s.id, { ambience: $event.target.value })" /></label>
-          <label>🎵 {{ t('sc.music') }}<input :value="s.music" @change="scene(s.id, { music: $event.target.value })" /></label>
+          <label>🌧 {{ t('sc.ambience') }}<div class="with-opt"><input :value="s.ambience" @change="scene(s.id, { ambience: $event.target.value })" />
+            <Optimize kind="ambience" :text="s.ambience" ref-type="scene" :ref-id="s.id" @apply="(v) => scene(s.id, { ambience: v })" /></div></label>
+          <label>🎵 {{ t('sc.music') }}<div class="with-opt"><input :value="s.music" @change="scene(s.id, { music: $event.target.value })" />
+            <Optimize kind="music" :text="s.music" ref-type="scene" :ref-id="s.id" @apply="(v) => scene(s.id, { music: v })" /></div></label>
         </div>
 
         <div v-for="(x, i) in s.shots" :key="x.id" class="shot">
@@ -99,7 +104,8 @@ const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
             <button class="link" :title="t('sc.down')" @click="act('move_shot', x.id, 1)">▼</button>
             <button class="link bad" :title="t('sc.delete')" @click="del(s, x, i)">🗑</button>
           </div>
-          <textarea rows="2" :placeholder="t('sc.action')" :value="x.action" @change="shot(x.id, { action: $event.target.value })"></textarea>
+          <div class="with-opt"><textarea rows="2" :placeholder="t('sc.action')" :value="x.action" @change="shot(x.id, { action: $event.target.value })"></textarea>
+            <Optimize kind="action" :text="x.action" ref-type="shot" :ref-id="x.id" @apply="(v) => shot(x.id, { action: v })" /></div>
           <div class="row cast">
             <span class="small muted">{{ t('sc.cast') }}:</span>
             <button v-for="c in cast" :key="c.id" class="chip" :class="{ on: x.cast.includes(c.id) }" @click="toggleCast(x, c.id)">{{ kindIcon[c.kind] }} {{ c.name || '—' }}</button>
@@ -109,16 +115,20 @@ const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
               <option v-for="c in cast.filter((c) => c.kind === 'character')" :key="c.id" :value="c.id">{{ c.name }}</option>
             </select>
             <input :value="ln.text" @change="setLine(x, k, { text: $event.target.value })" />
+            <Optimize kind="line" :text="ln.text" ref-type="shot" :ref-id="x.id" @apply="(v) => setLine(x, k, { text: v })" />
             <button class="link bad" @click="delLine(x, k)">✕</button>
           </div>
           <div class="row">
             <button class="link" @click="addLine(x)">💬 {{ t('sc.addline') }}</button>
             <label class="inline grow">🔊 {{ t('sc.sfx') }}<input :value="x.sfx" @change="shot(x.id, { sfx: $event.target.value })" /></label>
+            <Optimize kind="sfx" :text="x.sfx" ref-type="shot" :ref-id="x.id" @apply="(v) => shot(x.id, { sfx: v })" />
             <button class="link" @click="open[x.id] = !open[x.id]">{{ open[x.id] ? '▾' : '▸' }} {{ t('sc.prompts') }}</button>
           </div>
           <div v-if="open[x.id]" class="prompts">
-            <label>🖼 {{ t('sc.picture') }}<textarea rows="3" :value="x.image_prompt" @change="shot(x.id, { image_prompt: $event.target.value })"></textarea></label>
-            <label>🎥 {{ t('sc.motion') }}<textarea rows="2" :value="x.motion_prompt" @change="shot(x.id, { motion_prompt: $event.target.value })"></textarea></label>
+            <label>🖼 {{ t('sc.picture') }}<div class="with-opt"><textarea rows="3" :value="x.image_prompt" @change="shot(x.id, { image_prompt: $event.target.value })"></textarea>
+              <Optimize kind="image" :text="x.image_prompt" ref-type="shot" :ref-id="x.id" @apply="(v) => shot(x.id, { image_prompt: v })" /></div></label>
+            <label>🎥 {{ t('sc.motion') }}<div class="with-opt"><textarea rows="2" :value="x.motion_prompt" @change="shot(x.id, { motion_prompt: $event.target.value })"></textarea>
+              <Optimize kind="motion" :text="x.motion_prompt" ref-type="shot" :ref-id="x.id" @apply="(v) => shot(x.id, { motion_prompt: v })" /></div></label>
           </div>
         </div>
 

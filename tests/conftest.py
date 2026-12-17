@@ -8,7 +8,7 @@ import re
 import pytest
 
 from app import api as api_mod
-from app import eleven, generations, project, settings
+from app import chatgpt, eleven, generations, project, settings
 
 
 class FakeEleven:
@@ -71,4 +71,6 @@ def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(api_mod, "PROJECTS", str(tmp_path / "projects"))
     monkeypatch.setattr(generations, "POLL", 0.01)
     monkeypatch.setattr(eleven, "_status_cache", {"at": 0.0, "value": None})
+    # never the real ChatGPT: signed out unless a test says otherwise
+    monkeypatch.setattr(chatgpt, "status", lambda refresh=False: {"installed": False, "logged_in": False, "ok": False})
     return f

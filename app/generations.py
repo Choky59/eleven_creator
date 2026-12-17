@@ -44,8 +44,15 @@ def price_key(take: dict) -> str:
     return f"{take['kind']}|chars"
 
 
+def free(take: dict) -> bool:
+    """Made outside ElevenLabs (ChatGPT pictures): no credits to measure."""
+    return take.get("model") == "chatgpt-image"
+
+
 def estimate(take: dict) -> int | None:
     """Credits this take will probably cost, from what earlier ones really cost. None = not measured yet."""
+    if free(take):
+        return 0
     prices = settings.load().get("prices", {})
     if take["kind"] in ("tts", "dialogue", "voice"):
         per = prices.get(price_key(take))
@@ -139,6 +146,15 @@ class Generator:
         self._update(p, take, cost=cost, measured=alone)
 
     def _run(self, p: Project, take: dict, run: Callable[[str], dict | None]) -> None:
+        if free(take):
+            dest = p.path("takes", take["kind"], take["id"] + EXT[take["kind"]])
+            try:
+                self._update(p, take, status="running")
+                run(dest)
+                self._update(p, take, status="ready", file=p.rel(dest), cost=0)
+            except Exception as e:  # noqa: BLE001
+                self._update(p, take, status="failed", error=str(e) or type(e).__name__)
+            return
         before, mark = self._begin()
         dest = p.path("takes", take["kind"], take["id"] + EXT[take["kind"]])
         try:

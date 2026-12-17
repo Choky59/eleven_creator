@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { act, call, mediaUrl, runJob, store } from '../api'
 import { lang, t } from '../i18n'
 import PageHeader from '../components/PageHeader.vue'
+import Optimize from '../components/Optimize.vue'
 
 const p = computed(() => store.project)
 const cat = computed(() => store.init.catalog)
@@ -52,6 +53,7 @@ const refs = computed(() => p.value.idea.style_refs || [])
       <div class="panel-title"><h3>{{ t('i.idea') }}</h3></div>
       <textarea class="idea" :value="form.text" :placeholder="t('i.idea.ph')" rows="5"
                 @input="save({ text: $event.target.value })"></textarea>
+      <Optimize kind="idea" :text="form.text" @apply="(v) => save({ text: v })" />
       <div class="hint small">💡 {{ t('i.idea.tip') }}</div>
     </div>
 
@@ -109,6 +111,7 @@ const refs = computed(() => p.value.idea.style_refs || [])
       <p v-if="p.idea.style_summary" class="summary">{{ p.idea.style_summary }}</p>
       <div v-if="p.idea.palette?.length" class="row small muted">{{ t('i.palette') }}: <span v-for="c in p.idea.palette" :key="c" class="tag">{{ c }}</span></div>
       <textarea :value="form.style_prompt" rows="3" @input="save({ style_prompt: $event.target.value })"></textarea>
+      <Optimize kind="style" :text="form.style_prompt" @apply="(v) => save({ style_prompt: v })" />
     </div>
   </div>
 </template>

@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { act, call, mediaUrl, notify, runJob, store } from '../api'
 import { t } from '../i18n'
+import Optimize from './Optimize.vue'
 const props = defineProps({ card: Object })
 const emit = defineEmits(['close'])
 const tab = ref('mine')
@@ -74,6 +75,7 @@ async function keep(d) {
       <template v-else>
         <p class="small muted">{{ t('vo.design.tip') }}</p>
         <textarea v-model="desc" rows="3" :placeholder="t('vo.design.ph')"></textarea>
+        <Optimize kind="voice" :text="desc" ref-type="card" :ref-id="card.id" @apply="(v) => (desc = v)" />
         <button class="btn primary" :disabled="!desc || store.job.running" @click="runJob('design_voice', card.id, desc, '')">{{ store.job.running ? '…' : t('vo.design.go') }}</button>
         <div class="list">
           <div v-for="(d, i) in designs" :key="d.generated_voice_id" class="voice">

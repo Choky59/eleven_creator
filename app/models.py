@@ -7,6 +7,9 @@ the ids are what ElevenLabs expects.
 from __future__ import annotations
 
 IMAGE_MODELS = {
+    # provider "chatgpt": made with the user's ChatGPT subscription through Codex (app/chatgpt.py), no credits
+    "chatgpt-image": {"label": "ChatGPT", "stage": "final", "res": "1.5K", "max_refs": 4, "provider": "chatgpt",
+                      "about": "Made with your ChatGPT subscription: no ElevenLabs credits. About 30-60 s each."},
     "gemini-3.1-flash-image": {"label": "Fast image", "stage": "draft", "res": "1K", "max_refs": 14,
                                "about": "Quick and cheap. Good for trying ideas and storyboards."},
     "gemini-3-pro-image": {"label": "Best image", "stage": "final", "res": "2K", "max_refs": 14,
@@ -72,8 +75,13 @@ def catalog() -> dict:
 
 
 def default_model(kind: str, stage: str) -> str:
+    """The first ElevenLabs model for that stage (ChatGPT, when it is ready, is chosen in the API)."""
     table = IMAGE_MODELS if kind == "image" else VIDEO_MODELS
-    return next(k for k, v in table.items() if v["stage"] == stage)
+    return next(k for k, v in table.items() if v["stage"] == stage and v.get("provider") != "chatgpt")
+
+
+def provider(model: str | None) -> str:
+    return (IMAGE_MODELS.get(model or "") or {}).get("provider", "eleven")
 
 
 def video_body(model: str, prompt: str, *, aspect: str, duration: float, start: dict | None = None,

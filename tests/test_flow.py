@@ -138,3 +138,53 @@ def test_nothing_is_sent_without_elevenlabs(a, monkeypatch):
     monkeypatch.setattr(eleven, "_status_cache", {"at": 0.0, "value": None})
     run_job(a, "write_script", "en")
     assert "Connect ElevenLabs" in a.generate_storyboard()["error"]
+
+
+def test_pictures_with_chatgpt(a, fake, monkeypatch):
+    """Signed in to ChatGPT: pictures go there (no ElevenLabs flow, no credits) with the cast sheet as a reference."""
+    from app import chatgpt
+    run_job(a, "write_script", "en")
+    monkeypatch.setattr(chatgpt, "status", lambda refresh=False: {"ok": True, "logged_in": True, "installed": True})
+    asked = []
+
+    def fake_generate(prompt, aspect, refs, dest):
+        asked.append((prompt, aspect, refs))
+        with open(dest, "wb") as f:
+            f.write(b"PNG")
+    monkeypatch.setattr(chatgpt, "generate", fake_generate)
+    tomas = next(c for c in a._project.data["cast"] if c["name"] == "Tomás")
+    a.generate_sheet(tomas["id"], 1)
+    sheet = a._project.takes_for("cast", tomas["id"], "image")[0]
+    wait(lambda: sheet["status"] == "ready")
+    assert sheet["model"] == "chatgpt-image" and sheet["cost"] == 0 and not fake.flows
+    a.set_verdict(sheet["id"], "approved")
+    shot = a._project.shots()[1]
+    a.generate_frames(shot["id"], 1)
+    frame = a._project.takes_for("shot", shot["id"], "image")[0]
+    wait(lambda: frame["status"] == "ready")
+    assert asked[-1][2] == [a._project.path(sheet["file"])] and asked[-1][1] == "16:9"
+    # the ElevenLabs video gets the ChatGPT picture inline, without the app's own _path key
+    a.set_verdict(frame["id"], "approved")
+    a.generate_video(shot["id"], "draft")
+    body = last_body(fake, 1)
+    assert body["start_frame"]["type"] == "inline_base64" and "_path" not in body["start_frame"]
+    # choosing ElevenLabs for pictures again
+    a.set_image_maker("eleven")
+    a.generate_frames(shot["id"], 1)
+    assert last_body(fake, 2)["model_id"] == "gemini-3.1-flash-image"
+
+
+def test_optimize(a, monkeypatch):
+    run_job(a, "write_script", "en")
+    seen = {}
+
+    def fake_ask(system, content, schema, **kw):
+        seen["text"] = content[0]["text"]
+        return planner.Optimized(text="Better.", added=["lighting"]), {"input_tokens": 10, "output_tokens": 5}
+    monkeypatch.setattr(claude, "ask", fake_ask)
+    shot = a._project.shots()[1]
+    r = a.optimize_text("image", "Tomás reads", "shot", shot["id"], "es")
+    assert r == {"text": "Better.", "added": ["lighting"]}
+    assert "Write it in English" in seen["text"] and "Tomás: old keeper" in seen["text"]
+    r = a.optimize_text("line", "hola", "shot", shot["id"], "es")
+    assert "(the film's language)" in seen["text"]

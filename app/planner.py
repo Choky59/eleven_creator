@@ -146,6 +146,65 @@ def fix_prompt(p: Project, take: dict, complaint: str, lang: str) -> tuple[Fixed
                       "prompt, no style words.", content, FixedPrompt, effort="low", max_tokens=4000)
 
 
+# ---------------------------------------------------------------- "Optimize" on any text box
+
+class Optimized(BaseModel):
+    text: str = Field(description="The improved text, ready to replace the box's text.")
+    added: list[str] = Field(description="2 to 5 very short labels, in the interface language, of what was added or "
+                                         "fixed, e.g. 'lighting', 'camera lens', 'a clear ending'.")
+
+
+# kind -> (what a complete one has, language rule). "model" = read by an AI model, so English.
+OPTIMIZE = {
+    "idea": ("a short film premise: a main character with a clear want, an obstacle or conflict, a setting, a turn "
+             "and an ending, and the tone. 3 to 6 sentences.", "same"),
+    "logline": ("one sentence: who, what they want, what stands in the way, what is at stake.", "film"),
+    "summary": ("what happens in the scene, who is in it, where, and how it ends or turns. 1 to 3 sentences.", "film"),
+    "action": ("what the viewer sees in this one shot: who, doing what, where. One or two plain sentences.", "film"),
+    "line": ("one natural spoken line for this character, short enough for the shot, in character. You may add "
+             "ElevenLabs v3 audio tags in square brackets like [whispers], [laughs], [sighs], [excited] where they "
+             "help the delivery.", "film"),
+    "image": ("a first-frame prompt for an image model: subject with concrete details, pose and action, setting, "
+              "framing and camera angle, lighting, time of day, color, lens and depth of field, mood. Keep the names "
+              "of the cast. One paragraph, no style-preset words.", "model"),
+    "motion": ("a motion prompt for an image-to-video model starting from the first frame: what moves and how, the "
+               "camera move and speed, what changes by the end, sounds if any. One beat that fits the shot length.",
+               "model"),
+    "sfx": ("a sound-effect prompt: the sound sources, materials, distance, intensity and how it starts and ends. "
+            "One sentence.", "model"),
+    "ambience": ("a background-sound prompt for a loop: the layers (near and far), the place, the weather and "
+                 "the mood, nothing that draws attention. One sentence.", "model"),
+    "music": ("a music prompt: genre, instruments, tempo in BPM, key mood, how it builds or changes, instrumental or "
+              "not. One or two sentences.", "model"),
+    "card": ("a description that keeps the same look in every shot. For a person: age, build, face, hair, skin, "
+             "clothing with colors and materials, one distinctive detail. For a place: architecture, materials, "
+             "size, time of day, light. For a prop: shape, size, materials, colors, wear.", "model"),
+    "voice": ("a voice description for voice design: gender, age, accent, pitch, pace, texture (warm, raspy…), "
+              "emotion, and the kind of role.", "model"),
+    "style": ("one line of comma-separated look words for every picture of the film: medium, lens, lighting, color "
+              "grade, texture or grain, era.", "model"),
+}
+
+
+def optimize(p: Project | None, kind: str, text: str, context: str, lang: str) -> tuple[Optimized, dict]:
+    goal, rule = OPTIMIZE.get(kind, ("a clearer, more complete version of the same text.", "same"))
+    code = (p.data["idea"].get("language") if p else "") or ""
+    film_lang = models.LANGUAGES.get(code, "the language of the text")
+    language = {"model": "English (AI models follow English best), even if the text is in another language",
+                "film": f"{film_lang} (the film's language)",
+                "same": "the same language the text is written in"}[rule]
+    content = [{"type": "text", "text": (
+        f"Interface language: {LANG_NAMES.get(lang, 'English')}.\n"
+        + (f"About the film:\n{context}\n\n" if context else "")
+        + f"The text to improve:\n<<<\n{text.strip() or '(empty: write one from the context)'}\n>>>\n\n"
+        f"A complete one is {goal}\nWrite it in {language}.")}]
+    return claude.ask(
+        "You improve one text box of a filmmaking app for beginners. Keep the person's idea, names and every choice "
+        "they made; add only what is missing to make it complete and concrete, and fix what is unclear. Do not "
+        "change the story, do not add new characters, do not make it much longer than it needs to be. Plain words.",
+        content, Optimized, effort="low", max_tokens=3000)
+
+
 # ---------------------------------------------------------------- turning answers into project data
 
 def _shot_data(s: Shot, names: dict[str, str]) -> dict:

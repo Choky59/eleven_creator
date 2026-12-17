@@ -34,7 +34,10 @@ def look(p: Project) -> str:
 def take_ref(p: Project, take: dict) -> dict | None:
     """A finished take as a reference: by its ElevenLabs id when it has one (nothing to upload), else the file."""
     if take.get("gen_id") and take["kind"] == "image":
-        return eleven.ref_generation(take["gen_id"])
+        r = eleven.ref_generation(take["gen_id"])
+        if take.get("file"):
+            r["_path"] = os.path.join(p.dir, take["file"])
+        return r
     if take.get("file"):
         return eleven.ref_inline(os.path.join(p.dir, take["file"]))
     return None

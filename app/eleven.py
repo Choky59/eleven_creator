@@ -154,10 +154,34 @@ def credits_used() -> int | None:
 # ---------------------------------------------------------------- images and videos (flows)
 
 def ref_inline(path: str) -> dict:
+    """A local picture as a reference. Big pictures (a 2.7 MB ChatGPT PNG, for example) go as a JPEG so the request
+    stays small. `_path` stays on the dict for other picture makers; it is removed before anything is sent."""
     ext = os.path.splitext(path)[1].lower()
     mime = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
-    with open(path, "rb") as f:
-        return {"type": "inline_base64", "mime_type": mime, "content_base64": base64.b64encode(f.read()).decode()}
+    if os.path.getsize(path) > 1_500_000:
+        import io
+
+        from PIL import Image
+        with Image.open(path) as im:
+            im = im.convert("RGB")
+            im.thumbnail((2048, 2048))
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=92)
+        data, mime = buf.getvalue(), "image/jpeg"
+    else:
+        with open(path, "rb") as f:
+            data = f.read()
+    return {"type": "inline_base64", "mime_type": mime, "content_base64": base64.b64encode(data).decode(),
+            "_path": path}
+
+
+def _clean(o):
+    """Drops the app's own `_keys` (like `_path`) from a request body."""
+    if isinstance(o, dict):
+        return {k: _clean(v) for k, v in o.items() if not k.startswith("_")}
+    if isinstance(o, list):
+        return [_clean(v) for v in o]
+    return o
 
 
 def ref_generation(gen_id: str) -> dict:
@@ -170,7 +194,7 @@ def ref_asset(asset_id: str) -> dict:
 
 def flow_create(kind: str, body: dict) -> str:
     """kind = image | video. Returns the generation id; the result is collected with flow_get."""
-    r = request("POST", f"/v1/flows/{kind}", body=body, retries=2)
+    r = request("POST", f"/v1/flows/{kind}", body=_clean(body), retries=2)
     gid = r.get("id") or r.get("generation_id")
     if not gid:
         raise ElevenError("ElevenLabs did not return a generation id.")
