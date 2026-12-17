@@ -16,7 +16,7 @@ IMAGE_MODELS = {
                            "about": "Sharper, follows references and text best. Use it for approved frames."},
     "gpt-image-2": {"label": "GPT image", "stage": "final", "res": "2K", "max_refs": 10,
                     "about": "Strong at text inside the image and at precise layouts."},
-    "bytedance-seedream-5-lite": {"label": "Seedream lite", "stage": "draft", "res": "2K", "max_refs": 10,
+    "bytedance-seedream-5-lite": {"label": "Seedream lite", "stage": "draft", "res": "2K", "max_refs": 10, "seed": True,
                                   "about": "Fast photographic look."},
 }
 
@@ -31,7 +31,7 @@ VIDEO_MODELS = {
     "bytedance-seedance-v2-fast": {"label": "Seedance fast", "stage": "draft", "res": "480p",
                                    "durations": [4, 5, 6, 8, 10], "end_frame": True, "negative": False,
                                    "subject_refs": False, "about": "The cheapest way to see a shot move."},
-    "bytedance-seedance-2.5": {"label": "Seedance", "stage": "final", "res": "1080p", "durations": [4, 5, 6, 8, 10],
+    "bytedance-seedance-v2.5": {"no_seed": True, "label": "Seedance", "stage": "final", "res": "1080p", "durations": [4, 5, 6, 8, 10],
                                "end_frame": True, "negative": False, "subject_refs": False,
                                "about": "Long, steady camera moves at 1080p."},
 }
@@ -299,6 +299,6 @@ def video_body(model: str, prompt: str, *, aspect: str, duration: float, start: 
     body["duration_secs"] = dur
     if m["negative"]:
         body["negative_prompt"] = NEGATIVE
-    if seed is not None:
+    if seed is not None and not m.get("no_seed"):  # some models refuse a seed
         body["seed"] = int(seed)
     return body, notes

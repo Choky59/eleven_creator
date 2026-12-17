@@ -215,3 +215,15 @@ def test_sublook_and_style_refs(a, fake, monkeypatch):
     assert [r["take"] for r in refs] == [takes[0]["id"], takes[1]["id"]]
     a.remove_style_ref(refs[0]["id"])
     assert takes[0]["verdict"] is None and len(a._project.data["idea"]["style_refs"]) == 1
+
+
+def test_seed_only_where_accepted():
+    """ElevenLabs refuses `seed` ("Extra inputs are not permitted") on most picture models and on Seedance v2.5."""
+    from app import models, prompts
+
+    class P:
+        data = {"idea": {"aspect": "16:9"}}
+    assert "seed" not in prompts.image_body(P(), "gemini-3.1-flash-image", "x", [], 5)
+    assert prompts.image_body(P(), "bytedance-seedream-5-lite", "x", [], 5)["seed"] == 5
+    assert "seed" not in models.video_body("bytedance-seedance-v2.5", "x", aspect="16:9", duration=5, seed=5)[0]
+    assert models.video_body("veo-3.1-fast-generate-001", "x", aspect="16:9", duration=8, seed=5)[0]["seed"] == 5

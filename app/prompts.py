@@ -95,7 +95,9 @@ def card_image(p: Project, card: dict) -> tuple[str, list[dict]]:
 def image_body(p: Project, model: str, prompt: str, refs: list[dict], seed: int, aspect: str | None = None) -> dict:
     m = models.IMAGE_MODELS[model]
     body = {"model_id": model, "prompt": prompt, "aspect_ratio": aspect or p.data["idea"]["aspect"],
-            "resolution": m["res"], "seed": seed}
+            "resolution": m["res"]}
+    if m.get("seed"):  # Only some ElevenLabs image models take a seed; the others refuse the request with it.
+        body["seed"] = seed
     if refs:
         body["images"] = refs[: m["max_refs"]]
     return body
