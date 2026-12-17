@@ -24,6 +24,8 @@ SCRIPT = planner.Script(
                        voice="old man, gravelly, warm"),
           planner.Card(kind="place", name="Lighthouse", description="white stone lighthouse on black rocks", voice="")],
     scenes=[planner.Scene(title="Tormenta", summary="Tomás encuentra la botella.", ambience="storm, wind",
+                          setting="The lighthouse at night, storm, cold lamp light from above",
+                          state="Tomás inside by the window, yellow raincoat, holding a wet note",
                           music="low strings", shots=[
                               planner.Shot(duration=5, size="wide", camera="slow push in", action="La isla.",
                                            cast=["Lighthouse"], image_prompt="A lighthouse at night in a storm",
@@ -276,3 +278,24 @@ def test_keyframes_and_cuts(a, fake):
     assert "continuous" in a.generate_frames(s2["id"], 1)["error"]
     a.update_shot(s2["id"], {"cut": "fresh"})
     assert prompts.continuity_source(a._project, a._project.shot(s2["id"]))[0] is None
+
+
+def test_scene_bible_and_plate(a, fake):
+    """Each scene has a setting and a state; the storyboard run makes its master plate first, and once a plate is
+    approved every shot of the scene sends it as a reference, with the setting and state in the prompt."""
+    run_job(a, "write_script", "en")
+    sc = a._project.data["script"]["scenes"][0]
+    assert sc["setting"] and sc["state"] and sc["plate"] is None
+    run_job(a, "generate_storyboard")
+    plates = [t for t in a._project.takes_for("scene", sc["id"], "image") if t["status"] == "ready"]
+    assert len(plates) == 1 and plates[0]["label"] == "plate" and "Master plate" in plates[0]["prompt"]
+    assert "Scene setting: The lighthouse at night" in plates[0]["prompt"]
+    a.set_verdict(plates[0]["id"], "approved")
+    assert a._project.data["script"]["scenes"][0]["plate"] == plates[0]["id"]
+    s1 = a._project.shots()[0]
+    a.generate_frames(s1["id"], 1)
+    body = list(fake.flows.values())[-1]["body"]
+    assert {"type": "generation", "generation_id": plates[0]["gen_id"]} in body["images"]
+    assert "master plate" in body["prompt"] and "Continuity: Tomás inside by the window" in body["prompt"]
+    a.update_scene(sc["id"], {"setting": "", "state": "dawn"})
+    assert a._project.data["script"]["scenes"][0]["state"] == "dawn"

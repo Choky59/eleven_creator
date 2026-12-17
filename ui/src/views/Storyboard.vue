@@ -58,7 +58,12 @@ const CAMERA = [['sizes', 'size', 'medium'], ['lenses', 'lens', 'auto'], ['angle
 const optName = (table, id) => cat.value[table]?.[id]?.[lang.code] || id
 
 // ---- what is left to make, and its price
-const missing = computed(() => shots.value.reduce((n, s) => {
+// ---- continuity bible: each scene's setting, state and master plate
+const plates = (sc) => visibleTakes('scene', sc.id, 'image')
+const needsPlate = (sc) => !!(sc.setting || '').trim() && !sc.plate && !plates(sc).some((x) => x.status !== 'failed')
+const bibleOpen = ref({})
+function plateDraft(sc) { if (okToSpend(one.value != null ? one.value * 2 : null, t)) act('generate_plate', sc.id, 2, draftModel.value) }
+const missing = computed(() => p.value.script.scenes.filter(needsPlate).length + shots.value.reduce((n, s) => {
   if (!s.image_prompt) return n
   if (cutOf(s) !== 'continuous' && !pics(s, 'frame').some((x) => x.status !== 'failed')) n++
   if (wantsEnd(s) && !pics(s, 'end').some((x) => x.status !== 'failed')) n++
@@ -94,6 +99,29 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
 
     <div v-for="(sc, si) in p.script.scenes" :key="sc.id" class="scene">
       <h3><span class="pill accent">{{ t('sc.scene', { n: si + 1 }) }}</span> {{ sc.title }}</h3>
+      <!-- continuity bible: what every shot of this scene keeps -->
+      <div class="card bible" :class="{ done: sc.plate }">
+        <div class="bible-text">
+          <div class="row"><b>📖 {{ t('bible.title') }}</b><span class="small muted">{{ t('bible.about') }}</span></div>
+          <label class="col">{{ t('bible.setting') }}
+            <textarea rows="2" :value="sc.setting" :placeholder="t('bible.setting.ph')" @change="act('update_scene', sc.id, { setting: $event.target.value })"></textarea></label>
+          <Optimize kind="setting" :text="sc.setting || ''" ref-type="scene" :ref-id="sc.id" @apply="(v) => act('update_scene', sc.id, { setting: v })" />
+          <label class="col">{{ t('bible.state') }}
+            <textarea rows="2" :value="sc.state" :placeholder="t('bible.state.ph')" @change="act('update_scene', sc.id, { state: $event.target.value })"></textarea></label>
+          <Optimize kind="state" :text="sc.state || ''" ref-type="scene" :ref-id="sc.id" @apply="(v) => act('update_scene', sc.id, { state: v })" />
+        </div>
+        <div class="lane">
+          <div class="lane-head"><b>{{ t('bible.plate') }}</b>
+            <button class="btn" :disabled="!(sc.setting || '').trim()" @click="plateDraft(sc)">{{ t('bible.make') }}</button>
+            <span class="small muted">{{ est(2, one) }}</span>
+          </div>
+          <span class="small muted">{{ sc.plate ? t('bible.used') : t('bible.plate.about') }}</span>
+          <div class="takes">
+            <TakeCard v-for="tk in plates(sc)" :key="tk.id" :take="tk" aspect="16:9" small @open="open(plates(sc), tk)" />
+            <div v-if="!plates(sc).length" class="none muted small">—</div>
+          </div>
+        </div>
+      </div>
       <template v-for="s in sc.shots" :key="s.id">
         <!-- the edit point: how this shot is cut from the one before -->
         <div v-if="before(s)" class="cutline">
@@ -185,7 +213,12 @@ const open = (list, tk) => { box.value = { takes: list.filter((x) => x.file), st
 .scene { display: flex; flex-direction: column; gap: 6px; }
 .scene h3 { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; font-size: 15px; }
 .shot { display: grid; grid-template-columns: 250px minmax(0, 1fr) 70px minmax(0, 1fr); gap: 12px; }
-.shot.done { border-color: #23462b; }
+.shot.done, .bible.done { border-color: #23462b; }
+.bible { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; }
+.bible-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bible-text .row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.bible-text textarea { width: 100%; resize: vertical; font-size: 12px; }
+label.col { flex-direction: column; align-items: stretch; gap: 2px; font-size: 12px; color: var(--muted); }
 .info { display: flex; flex-direction: column; gap: 6px; }
 .info p { margin: 0; font-size: 13px; }
 .info textarea { width: 100%; resize: vertical; font-size: 12px; }

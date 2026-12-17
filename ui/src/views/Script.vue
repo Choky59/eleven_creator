@@ -86,6 +86,10 @@ const kindIcon = { character: '👤', place: '🏠', prop: '📦' }
         <div class="with-opt"><textarea class="summary" rows="1" :value="s.summary" @change="scene(s.id, { summary: $event.target.value })"></textarea>
           <Optimize kind="summary" :text="s.summary" ref-type="scene" :ref-id="s.id" @apply="(v) => scene(s.id, { summary: v })" /></div>
         <div class="two">
+          <label>💡 {{ t('bible.setting') }}<div class="with-opt"><input :value="s.setting" :placeholder="t('bible.setting.ph')" @change="scene(s.id, { setting: $event.target.value })" />
+            <Optimize kind="setting" :text="s.setting || ''" ref-type="scene" :ref-id="s.id" @apply="(v) => scene(s.id, { setting: v })" /></div></label>
+          <label>🧍 {{ t('bible.state') }}<div class="with-opt"><input :value="s.state" :placeholder="t('bible.state.ph')" @change="scene(s.id, { state: $event.target.value })" />
+            <Optimize kind="state" :text="s.state || ''" ref-type="scene" :ref-id="s.id" @apply="(v) => scene(s.id, { state: v })" /></div></label>
           <label>🌧 {{ t('sc.ambience') }}<div class="with-opt"><input :value="s.ambience" @change="scene(s.id, { ambience: $event.target.value })" />
             <Optimize kind="ambience" :text="s.ambience" ref-type="scene" :ref-id="s.id" @apply="(v) => scene(s.id, { ambience: v })" /></div></label>
           <label>🎵 {{ t('sc.music') }}<div class="with-opt"><input :value="s.music" @change="scene(s.id, { music: $event.target.value })" />

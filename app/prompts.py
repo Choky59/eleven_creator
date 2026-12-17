@@ -127,7 +127,7 @@ CONTINUITY_WORDS = {
 
 
 def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | None = None,
-               cut: str | None = None) -> tuple[str, list[dict]]:
+               cut: str | None = None, unapproved: bool = False) -> tuple[str, list[dict]]:
     """The start picture's prompt and references. `prev` is the picture this shot cuts from (continuity_source);
     it goes first, with words for the kind of cut."""
     text = (prompt or shot["image_prompt"]).strip().rstrip(".")
@@ -140,6 +140,15 @@ def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | N
         if r:
             refs.append(r)
             parts.append(CONTINUITY_WORDS.get(cut or "cut", CONTINUITY_WORDS["cut"]))
+    scene = p.scene_of(shot["id"])
+    parts.append(scene_words(scene))
+    plate = scene_plate(p, scene, unapproved)
+    if plate and (not prev or plate["id"] != prev["id"]):
+        r = take_ref(p, plate)
+        if r:
+            refs.append(r)
+            parts.append("One reference is the master plate of this scene: the same set, layout, light and time of "
+                         "day; the camera can be anywhere in it.")
     for cid in shot.get("cast", []):
         card = next((c for c in p.data["cast"] if c["id"] == cid), None)
         if not card:
@@ -156,7 +165,7 @@ def shot_image(p: Project, shot: dict, prompt: str | None = None, prev: dict | N
     if look(p):
         parts.append(f"Style: {look(p)}.")
     parts.append("No text, no letters, no watermark.")
-    return " ".join(parts), refs[:14]
+    return " ".join(x for x in parts if x), refs[:14]
 
 
 def wants_end(shot: dict) -> bool:
@@ -176,13 +185,84 @@ def shot_end_image(p: Project, shot: dict, start: dict) -> tuple[str, list[dict]
              f"Same lens and angle: {camera_words(shot)}." if camera_words(shot) else "",
              "Keep the same characters with the same faces, hair and clothes, the same place, light, time of day and "
              "art style as reference 1. Only the camera position and what the action changed are different.",
+             scene_words(p.scene_of(shot["id"])),
              "No text, no letters, no watermark."]
     refs = [take_ref(p, start)]
+    plate = scene_plate(p, p.scene_of(shot["id"]))
+    if plate:
+        refs.append(take_ref(p, plate))
     for cid in shot.get("cast", []):
         card = next((c for c in p.data["cast"] if c["id"] == cid), None)
         if card:
             refs.extend(card_refs(p, card))
     return " ".join(x for x in parts if x), [r for r in refs if r][:14]
+
+
+def scene_words(scene: dict | None) -> str:
+    """The scene's continuity bible as prompt words: setting (place, time, light) and state (who is where)."""
+    if not scene:
+        return ""
+    parts = []
+    if (scene.get("setting") or "").strip():
+        parts.append(f"Scene setting: {scene['setting'].strip().rstrip('.')}.")
+    if (scene.get("state") or "").strip():
+        parts.append(f"Continuity: {scene['state'].strip().rstrip('.')}.")
+    return " ".join(parts)
+
+
+def scene_plate(p: Project, scene: dict | None, unapproved: bool = False) -> dict | None:
+    """The scene's master plate: the approved one, or (in the automatic storyboard run) the newest ready one."""
+    if not scene:
+        return None
+    t = p.data["takes"].get(scene.get("plate") or "")
+    if t and t.get("file"):
+        return t
+    if not unapproved:
+        return None
+    ready = [x for x in p.takes_for("scene", scene["id"], "image") if x.get("status") == "ready" and x.get("file")
+             and x.get("verdict") != "rejected"]
+    return ready[-1] if ready else None
+
+
+def scene_cast(p: Project, scene: dict) -> list[dict]:
+    """Every card that appears in the scene, in order of first appearance."""
+    seen, out = set(), []
+    for sh in scene.get("shots", []):
+        for cid in sh.get("cast", []):
+            if cid not in seen:
+                seen.add(cid)
+                card = next((c for c in p.data["cast"] if c["id"] == cid), None)
+                if card:
+                    out.append(card)
+    return out
+
+
+def plate_image(p: Project, scene: dict) -> tuple[str, list[dict]]:
+    """A master plate: one wide, clear establishing picture of the whole set, with everyone where the scene starts.
+    Every shot of the scene uses it as a reference, so the camera can go anywhere and it is still the same place."""
+    cards = scene_cast(p, scene)
+    parts = ["Master plate of one film scene: a wide establishing shot that shows the whole set and its layout "
+             "clearly, eye level, deep focus, nothing important cut off by the frame."]
+    if scene_words(scene):
+        parts.append(scene_words(scene))
+    places = [c for c in cards if c["kind"] == "place"]
+    people = [c for c in cards if c["kind"] != "place"]
+    if places:
+        parts.append("Place: " + " ".join(f"{c['name']}: {c.get('description', '').strip()}" for c in places))
+    if people:
+        parts.append("In the scene: " + "; ".join(f"{c['name']}: {c.get('description', '').strip()}" for c in people))
+    refs: list[dict] = []
+    for c in places + people:
+        refs.extend(card_refs(p, c))
+    if refs:
+        parts.append("Keep every place, person and prop exactly as in the reference images.")
+    if p.data["idea"].get("style_refs"):
+        refs.extend(style_refs(p))
+        parts.append("Match the look of the style reference images.")
+    if look(p):
+        parts.append(f"Style: {look(p)}.")
+    parts.append("No text, no letters, no watermark.")
+    return " ".join(parts), refs[:14]
 
 
 def card_image(p: Project, card: dict) -> tuple[str, list[dict]]:

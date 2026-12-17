@@ -450,7 +450,7 @@ class Api:
     SHOT_KEYS = {"duration", "size", "camera", "action", "cast", "image_prompt", "motion_prompt", "dialogue", "sfx",
                  "continue_prev", "follows", "cut", "end_prompt", "lens", "angle", "speed", "video_model",
                  "audio"}
-    SCENE_KEYS = {"title", "summary", "ambience", "music"}
+    SCENE_KEYS = {"title", "summary", "ambience", "music", "setting", "state"}
 
     @safe
     def update_shot(self, shid: str, fields: dict) -> dict:
@@ -495,7 +495,8 @@ class Api:
             if not p.data.get("script"):
                 p.data["script"] = {"title": p.name, "logline": "", "scenes": []}
             p.data["script"]["scenes"].append({"id": new_id("sc"), "title": "New scene", "summary": "",
-                                               "ambience": "", "music": "", "shots": []})
+                                               "ambience": "", "music": "", "setting": "", "state": "",
+                                               "plate": None, "shots": []})
             p.save()
         return self.add_shot(p.data["script"]["scenes"][-1]["id"])
 
@@ -630,8 +631,26 @@ class Api:
             n = self._num(p, prompts.prev_shot(p, shot))
             raise RuntimeError(f"Approve a picture for shot {n} first (its end picture, or its start): this shot "
                                f"cuts from it, so the characters and the place stay the same.")
-        text, refs = prompts.shot_image(p, shot, prompt, src, cut)
+        text, refs = prompts.shot_image(p, shot, prompt, src, cut, unapproved)
         return text, refs, (src or {}).get("id")
+
+    def _scene(self, p: Project, scid: str) -> dict:
+        return next(s for s in p.data["script"]["scenes"] if s["id"] == scid)
+
+    @safe
+    def generate_plate(self, scid: str, count: int = 2, model: str | None = None) -> dict:
+        """Continuity bible: `count` master plates for a scene (a wide picture of the whole set)."""
+        p = self._p()
+        model = self._image_model(model, "draft")
+        self._need_for(model)
+        sc = self._scene(p, scid)
+        if not (sc.get("setting") or "").strip() and not prompts.scene_cast(p, sc):
+            return {"error": "Describe the scene's setting first (place, time of day, light)."}
+        text, refs = prompts.plate_image(p, sc)
+        stage = models.IMAGE_MODELS[model]["stage"]
+        for _ in range(max(1, min(4, int(count)))):
+            self._image_take(p, {"type": "scene", "id": scid}, text, refs, model, stage, "plate")
+        return self._view()
 
     def _end(self, p: Project, shot: dict, unapproved: bool = False):
         """(prompt, refs, from-take) for a shot's END picture, made from its start picture."""
@@ -706,18 +725,30 @@ class Api:
             return any((t.get("label") or "frame") == label and t["status"] != "failed"
                        for t in p.takes_for("shot", shot["id"], "image"))
         todo = []
-        for sh in p.shots():
-            if not sh.get("image_prompt"):
-                continue
-            if prompts.cut_of(sh) != "continuous" and not (only_missing and has(sh, "frame")):
-                todo.append((sh["id"], "start"))
-            if prompts.wants_end(sh) and not (only_missing and has(sh, "end")):
-                todo.append((sh["id"], "end"))
+        for sc in p.data["script"]["scenes"]:
+            plate_made = any(t["status"] != "failed" and t.get("label") == "plate"
+                             for t in p.takes_for("scene", sc["id"], "image"))
+            if (sc.get("setting") or "").strip() and not sc.get("plate") and not plate_made:
+                todo.append((sc["id"], "plate"))
+            for sh in sc["shots"]:
+                if sh.get("image_prompt"):
+                    if prompts.cut_of(sh) != "continuous" and not (only_missing and has(sh, "frame")):
+                        todo.append((sh["id"], "start"))
+                    if prompts.wants_end(sh) and not (only_missing and has(sh, "end")):
+                        todo.append((sh["id"], "end"))
         if not todo:
             return {"error": "Every shot already has its pictures."}
 
         def job(j: Jobs):
             for k, (shid, which) in enumerate(todo):
+                if which == "plate":
+                    sc = self._scene(p, shid)
+                    j.progress(k / len(todo), f"Master plate: {sc.get('title', '')} ({k + 1} of {len(todo)})")
+                    text, refs = prompts.plate_image(p, sc)
+                    take = self._image_take(p, {"type": "scene", "id": shid}, text, refs, model, stage, "plate")
+                    while p.data["takes"].get(take["id"], {}).get("status") not in ("ready", "failed", None):
+                        time.sleep(1)
+                    continue
                 shot = p.shot(shid)
                 n = self._num(p, shot)
                 j.progress(k / len(todo), f"Shot {n} {which} ({k + 1} of {len(todo)})")
@@ -764,6 +795,8 @@ class Api:
                 text, refs, src = (self._end if t.get("label") == "end" else self._frame)(p, p.shot(tgt["id"]))
             except RuntimeError as e:
                 return {"error": str(e)}
+        elif tgt["type"] == "scene":
+            text, refs = prompts.plate_image(p, self._scene(p, tgt["id"]))
         else:
             _, refs = prompts.card_image(p, p.card(tgt["id"]))
         self._image_take(p, tgt, text, refs, t["model"], t["stage"], t.get("label", ""),
@@ -815,6 +848,8 @@ class Api:
                 slot = (p.shot(tgt["id"]), "video")
             elif tgt["type"] == "cast" and t["kind"] == "image":
                 slot = (p.card(tgt["id"]), "sheet")
+            elif tgt["type"] == "scene" and t["kind"] == "image":
+                slot = (self._scene(p, tgt["id"]), "plate")
             elif tgt["type"] == "style":
                 # several style references can be kept at once: each approved one joins the film's style refs
                 refs = p.data["idea"].setdefault("style_refs", [])
@@ -896,7 +931,7 @@ class Api:
         with p.lock:
             src = p.data["takes"][tid]
             t = dict(src, id=new_id("t"), target={"type": target_type, "id": target_id}, verdict=None,
-                     label="sheet" if target_type == "cast" else ("frame" if src["kind"] == "image" else "video"),
+                     label={"cast": "sheet", "scene": "plate"}.get(target_type) or ("frame" if src["kind"] == "image" else "video"),
                      cost=0, reused_from=tid)
             p.data["takes"][t["id"]] = t
             p.save()

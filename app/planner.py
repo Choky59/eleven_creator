@@ -68,6 +68,12 @@ class Scene(BaseModel):
     ambience: str = Field(description="English. The background sound of the place, e.g. 'stormy sea, wind, rain on "
                                       "glass'.")
     music: str = Field(description="English. The music mood here, e.g. 'tense low strings building slowly'.")
+    setting: str = Field(description="English. The continuity bible of this scene: the place card, time of day, "
+                                     "weather and light (direction, color, sources), e.g. 'The award hall at night, "
+                                     "warm stage spotlights from above, blue haze, rain on the skylights'.")
+    state: str = Field(description="English. Where everyone and everything is when the scene starts and how they "
+                                   "look now (clothes, damage, what they hold), e.g. 'Lu at the podium on the left "
+                                   "holding a gold envelope; El Choki center stage, jacket torn at the sleeve'.")
     shots: list[Shot]
 
 
@@ -115,11 +121,15 @@ How the film gets made, so you plan for it:
   A character who is in the scene stays in it until the action shows them leave. In every shot, `cast` lists
   everyone visible plus the place card, and image_prompt says where each of them is (e.g. "Lu stands at the podium
   on the left, El Choki in the middle of the stage"). Never let a character vanish between two shots.
+- Every scene has a continuity bible: `setting` (place, time of day, weather, light) and `state` (where each
+  character and prop is and how they look at the start of the scene). Shots inside the scene follow it, and the
+  next scene's state carries over what changed (a torn jacket stays torn). A master plate (a wide picture of the
+  whole set) is made from it, so shots can be filmed from any angle and still be the same place.
 - Dialogue is short (a line is under 15 words) and spoken in the film's language. Most shots have no dialogue.
 - The sum of the shot durations must be close to the requested length. Aim for about one shot every 4-5 seconds.
 - Give the film a clear beginning, middle and end, even when it is 15 seconds long.
 
-Writing rules: image_prompt, motion_prompt, sfx, ambience, music, card descriptions and voices in English.
+Writing rules: image_prompt, end_prompt, motion_prompt, sfx, ambience, music, setting, state, card descriptions and voices in English.
 title, logline, summary and action in the interface language. Dialogue in the film's language."""
 
 LANG_NAMES = {"en": "English", "es": "Spanish"}
@@ -206,6 +216,10 @@ OPTIMIZE = {
                "model"),
     "sfx": ("a sound-effect prompt: the sound sources, materials, distance, intensity and how it starts and ends. "
             "One sentence.", "model"),
+    "setting": ("a scene's continuity bible line: the place, time of day, weather, and the light (direction, color, "
+                "sources), plus the mood of the light. One or two sentences.", "model"),
+    "state": ("a scene's continuity state: where each character and prop is when the scene starts, their pose, "
+              "and how they look now (clothes, damage, what they hold). Keep every name.", "model"),
     "ambience": ("a background-sound prompt for a loop: the layers (near and far), the place, the weather and "
                  "the mood, nothing that draws attention. One sentence.", "model"),
     "music": ("a music prompt: genre, instruments, tempo in BPM, key mood, how it builds or changes, instrumental or "
@@ -267,6 +281,7 @@ def apply_script(p: Project, sc: Script) -> None:
     names = {k: v["id"] for k, v in by_name.items()}
     p.data["script"] = {"title": sc.title, "logline": sc.logline, "scenes": [
         {"id": new_id("sc"), "title": s.title, "summary": s.summary, "ambience": s.ambience, "music": s.music,
+         "setting": s.setting, "state": s.state, "plate": None,
          "shots": [_shot_data(x, names, has_dialogue(p)) for x in s.shots]} for s in sc.scenes]}
 
 
@@ -275,6 +290,7 @@ def apply_scene(p: Project, scene_id: str, s: Scene) -> None:
     for i, sc in enumerate(p.data["script"]["scenes"]):
         if sc["id"] == scene_id:
             p.data["script"]["scenes"][i] = {"id": scene_id, "title": s.title, "summary": s.summary,
-                                             "ambience": s.ambience, "music": s.music,
+                                             "ambience": s.ambience, "music": s.music, "setting": s.setting,
+                                             "state": s.state, "plate": sc.get("plate"),
                                              "shots": [_shot_data(x, names, has_dialogue(p)) for x in s.shots]}
             return
